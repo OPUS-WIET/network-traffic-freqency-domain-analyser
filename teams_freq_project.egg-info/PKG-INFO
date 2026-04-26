@@ -1,0 +1,171 @@
+Metadata-Version: 2.4
+Name: teams-freq-project
+Version: 0.1.0
+Summary: Frequency-domain analysis and classification toolkit for Teams pcaps
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: numpy>=1.26
+Requires-Dist: pandas>=2.2
+Requires-Dist: scipy>=1.13
+Requires-Dist: scikit-learn>=1.4
+Requires-Dist: plotly>=5.22
+Requires-Dist: kaleido>=0.2.1
+Requires-Dist: pyarrow>=16.1
+Requires-Dist: typer>=0.12
+Requires-Dist: rich>=13.7
+Requires-Dist: pywavelets>=1.6.0
+Requires-Dist: tqdm>=4.66
+Requires-Dist: joblib>=1.4
+Requires-Dist: dpkt>=1.9.8
+
+# Teams Frequency Analysis Project
+
+This project is a ready-to-run Python toolkit for exploring Microsoft Teams traffic pcaps with frequency-domain methods. It combines three complementary ideas: aggregate FFT/STFT on time-binned packet series, LaFFT-style flow fingerprints from packet-length sequences, and optional wavelet features inspired by time-frequency detection papers.[cite:3][cite:4][cite:2]
+
+The project is designed for a workflow where you place several labeled pcaps in one folder, run a single command, and inspect interactive Plotly outputs plus CSV summaries. The intended capture set matches your use case: `idle`, `idle_clicking`, `video`, `audio`, and `audio_video`, but the code also works with any similarly labeled filenames.[cite:3][cite:4]
+
+## What it implements
+
+### Aggregate time-series analysis
+
+The toolkit converts each pcap into packet-count and byte-count time series using fixed-width time bins, because STFT and related time-frequency methods operate on sampled signals rather than raw packet lists.[cite:4] It then computes FFT descriptors and STFT spectrograms, following the same packet-count-signal framing used in the time-frequency network analysis paper.[cite:4]
+
+### Flow-level LaFFT analysis
+
+For every bidirectional flow, the toolkit builds a signed packet-length sequence, pads or truncates it to a fixed number of packets, and computes FFT magnitude and phase features. This follows the LaFFT idea that packet-length sequences can be transformed into equal-length frequency-domain fingerprints that work well with non-linear classifiers such as Random Forests.[cite:3]
+
+### Optional wavelet descriptors
+
+The aggregate packet-count and byte-count signals also get DWT-based summary features. This is included because DWT is often effective for non-stationary network traffic and was reported as especially useful when traffic patterns have structured transient behavior.[cite:2]
+
+## Project structure
+
+```text
+teams_freq_project/
+├── pyproject.toml
+├── README.md
+├── agent.md
+├── docs/
+│   ├── 01_project_plan.md
+│   ├── 02_methodology.md
+│   ├── 03_interpreting_results.md
+│   └── 04_adjustment_guide.md
+└── teams_freq_project/
+    ├── __init__.py
+    ├── cli.py
+    ├── config.py
+    ├── pcap_reader.py
+    ├── features.py
+    ├── pipeline.py
+    └── plots.py
+```
+
+## Installation
+
+### 1. Create a virtual environment
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+```
+
+On Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+### 2. Install the package
+
+```bash
+pip install -U pip
+pip install -e .
+```
+
+## Input layout
+
+Put your pcaps in a directory such as `./pcaps/`:
+
+```text
+pcaps/
+├── idle.pcap
+├── idle_clicking.pcap
+├── video.pcap
+├── audio.pcap
+└── audio_video.pcap
+```
+
+The filename stem becomes the class label and the figure prefix. That means `audio_video.pcap` is treated as label `audio_video` automatically.
+
+## Run
+
+```bash
+teams-freq analyze --input-dir ./pcaps --output-dir ./results
+```
+
+A more explicit run with tunable parameters:
+
+```bash
+teams-freq analyze \
+  --input-dir ./pcaps \
+  --output-dir ./results \
+  --bin-ms 20 \
+  --flow-pkt-limit 64 \
+  --stft-window 256 \
+  --stft-overlap-ratio 0.75 \
+  --wavelet db1 \
+  --wavelet-level 2 \
+  --top-n-freq 32
+```
+
+## Output
+
+The output directory contains:
+
+- `summary.json`: top-level run summary.
+- `tables/*.csv`: extracted time series, spectra, wavelet summaries, LaFFT flow tables, classifier report, confusion matrix, and similarity matrices.
+- `figures/*.html`: interactive Plotly graphs for time series, FFT spectra, spectrograms, similarity heatmaps, t-SNE projections, and feature importance.
+
+## How to read the graphs
+
+### Time series
+
+These plots show packet count and byte count over time. Long flat plateaus suggest sustained behavior, while short spikes often correspond to user-driven bursts such as interface activity or signaling bursts.[cite:4]
+
+### FFT spectrum
+
+The x-axis is variation frequency, not packet rate itself. A strong low-frequency concentration means the traffic changes slowly over time, while peaks at specific frequencies suggest periodic packetization or repeated burst cycles.[cite:4]
+
+### Spectrogram
+
+The spectrogram is the most useful “what changed when” view. Horizontal bands point to periodic behavior, and vertical streaks show short-lived events such as clicks, UI actions, or abrupt media-rate changes.[cite:4]
+
+### Spectrum similarity heatmap
+
+This compares average spectra across capture types using cosine similarity. Values closer to 1 mean the two capture types have similar aggregate frequency signatures.
+
+### LaFFT t-SNE and feature importance
+
+The t-SNE chart is a visual sanity check for cluster separation, while the feature importance chart reveals which magnitude or phase bins matter most to the Random Forest classifier. LaFFT reports that early low-frequency bins often contribute strongly, which is why the project highlights them clearly.[cite:3]
+
+## Practical expectations for your Teams captures
+
+For Teams-like workloads, the most plausible separation pattern is that `idle` and `idle_clicking` remain relatively low energy, `audio` appears steadier with periodic packetization, `video` shows stronger and broader burst structure, and `audio_video` combines both behaviors.[cite:4][cite:3] The code does not assume these outcomes, but the graphs are arranged to make those differences easy to inspect.
+
+## Limitations
+
+- The classifier is exploratory, not a production detector.
+- Flow extraction uses classic 5-tuple grouping and does not reconstruct every higher-level application transaction.[cite:3]
+- Frequency-domain results depend strongly on bin width, flow length, and STFT window size, so parameter tuning matters.[cite:4][cite:2]
+- HHT is intentionally not included in the first version because recent work notes instability under noisy conditions and variable decomposition behavior.[cite:2]
+
+## Suggested first adjustments
+
+- Use `--bin-ms 10` if you want finer detail for media packetization patterns.[cite:4]
+- Use `--flow-pkt-limit 128` if your media flows are long and stable, but remember that LaFFT warns that too-large vectors can add zero-padding and reduce usefulness.[cite:3]
+- Compare `db1` level 2 and `sym5` level 4 when exploring wavelet descriptors, since those combinations performed well in the comparative DWT study under different traffic conditions.[cite:2]
+
+## Next steps before extending the project
+
+A good next iteration is to inspect a few initial runs, decide whether the aggregate or flow view is more informative for your pcaps, and then tighten the defaults around that choice. For example, if spectrograms are the clearest discriminator, focus on better binning and thresholding; if flow clusters separate cleanly, expand the LaFFT classifier pipeline.[cite:4][cite:3]

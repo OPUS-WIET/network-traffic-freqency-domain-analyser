@@ -1,0 +1,52 @@
+"""Configuration for Teams Frequency Analysis."""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+DEFAULT_LABELS = ["idle", "idle_clicking", "video", "audio", "audio_video"]
+DEFAULT_EXTENSIONS = {".pcap", ".pcapng", ".cap"}
+
+
+@dataclass
+class AnalysisConfig:
+    """Configuration parameters for pcap analysis.
+
+    Attributes:
+        input_dir: Directory containing pcap files to analyze.
+        output_dir: Directory for output tables and figures.
+        bin_ms: Time-bin width in milliseconds for aggregate time series.
+        flow_pkt_limit: Number of packets per flow for LaFFT feature vectors.
+        stft_window: STFT window length in samples.
+        stft_overlap_ratio: STFT window overlap ratio (0.0 to 1.0).
+        wavelet: Wavelet family name for DWT features.
+        wavelet_level: Wavelet decomposition level.
+        random_state: Random seed for reproducibility.
+        top_n_freq: Number of FFT magnitude bins to keep as features.
+        start_sec: Start processing at N seconds into capture (0=start).
+        end_sec: Stop processing at N seconds (0=end of capture).
+        spec_norm_mode: Spectrogram normalization mode ("per-pcap" or "global").
+        spec_scale_mode: Spectrogram scale mode ("linear" or "log").
+        interface: Network interface for live capture.
+        update_interval: Update interval in seconds for live visualization.
+        capture_rotation_sec: Rotation interval in seconds for live pcap files.
+        live_label: Label prefix for live capture output.
+    """
+
+    input_dir: Path
+    output_dir: Path
+    bin_ms: int = 20
+    flow_pkt_limit: int = 64
+    stft_window: int = 256
+    stft_overlap_ratio: float = 0.75
+    wavelet: str = "db1"
+    wavelet_level: int = 2
+    random_state: int = 42
+    top_n_freq: int = 32
+    start_sec: float = 0
+    end_sec: float = 0
+    spec_norm_mode: str = "per-pcap"
+    spec_scale_mode: str = "linear"
+    interface: str = ""
+    update_interval: int = 5
+    capture_rotation_sec: int = 60
+    live_label: str = "live"
