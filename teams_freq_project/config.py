@@ -30,6 +30,7 @@ class AnalysisConfig:
         update_interval: Update interval in seconds for live visualization.
         capture_rotation_sec: Rotation interval in seconds for live pcap files.
         live_label: Label prefix for live capture output.
+        spectrogram_duration_sec: Duration of spectrogram X-axis in seconds (sliding window).
     """
 
     input_dir: Path
@@ -50,3 +51,4 @@ class AnalysisConfig:
     update_interval: int = 5
     capture_rotation_sec: int = 60
     live_label: str = "live"
+    spectrogram_duration_sec: int = 300

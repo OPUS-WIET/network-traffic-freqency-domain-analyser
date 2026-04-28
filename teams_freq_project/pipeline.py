@@ -3,6 +3,7 @@
 from __future__ import annotations
 from pathlib import Path
 import json
+import time
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
@@ -392,7 +393,7 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
 
 
 def run_live_analysis(cfg: AnalysisConfig) -> dict:
-    """Run live capture analysis.
+    """Run live capture analysis with focus on spectrogram dashboard.
 
     Args:
         cfg: Analysis configuration with live settings.
@@ -412,6 +413,7 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
 
     use_global = cfg.spec_norm_mode == "global"
     use_linear = cfg.spec_scale_mode == "linear"
+    spectrogram_duration_sec = cfg.spectrogram_duration_sec
 
     all_packets: list = []
     update_count = 0
@@ -427,32 +429,84 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
             update_count += 1
             all_packets.extend(chunk)
 
+            # Build time series
             ts_df = build_time_series(all_packets, cfg.bin_ms)
+            
+            # Apply sliding window to keep only recent data
+            if spectrogram_duration_sec > 0:
+                current_time = time.time()
+                
+                # Calculate the time range we need to cover
+                window_start = current_time - spectrogram_duration_sec
+                
+                # Get absolute timestamps from packets
+                if len(all_packets) > 0:
+                    first_absolute_time = min(pkt[0] for pkt in all_packets)
+                    
+                    # Check if we need to extend with zero-filled bins
+                    if first_absolute_time > window_start:
+                        # Calculate how many empty bins we need
+                        time_before_first = first_absolute_time - window_start
+                        empty_bins_needed = int(time_before_first / (cfg.bin_ms / 1000.0))
+                        
+                        if empty_bins_needed > 0:
+                            # Create empty bins before the first real packet
+                            # These will have time_s relative to the window start
+                            empty_bins = []
+                            for i in range(empty_bins_needed):
+                                # Calculate absolute time for this bin
+                                abs_time = window_start + i * (cfg.bin_ms / 1000.0)
+                                # Convert to relative time (same as build_time_series does)
+                                rel_time = abs_time - window_start
+                                empty_bins.append({
+                                    'bin_idx': i,
+                                    'time_s': rel_time,
+                                    'packet_count': 0,
+                                    'byte_count': 0
+                                })
+                            
+                            # Convert to DataFrame
+                            empty_df = pd.DataFrame(empty_bins)
+                            
+                            # Adjust real data to be relative to window_start instead of first_packet_time
+                            ts_df['time_s'] = ts_df['time_s'] + (first_absolute_time - window_start)
+                            
+                            # Concatenate empty bins with real data
+                            ts_df = pd.concat([empty_df, ts_df], ignore_index=True)
+                            ts_df['bin_idx'] = range(len(ts_df))
+                
+                # Filter to keep only the window we want (should already be correct)
+                ts_df = ts_df[ts_df['time_s'] <= spectrogram_duration_sec]
+                
+                # Update all_packets to prevent memory growth
+                all_packets = [pkt for pkt in all_packets if pkt[0] >= window_start]
+
+            # Save time series to CSV
             ts_df.to_csv(tables_dir / f'{label}_time_series.csv', index=False)
 
-            plot_files = []
-            ts_path = pcap_dir / 'time_series.html'
-            plot_time_series(ts_df, label, ts_path)
-            plot_files.append(('Time Series', ts_path))
-
             sample_period = cfg.bin_ms / 1000.0
+            plot_files = []
+            
             for metric in ['packet_count', 'byte_count']:
                 arr = ts_df[metric].to_numpy(dtype=float)
-                fft_feats = aggregate_fft_features(arr, sample_period, cfg.top_n_freq)
-                wave_feats = wavelet_features(arr, cfg.wavelet, cfg.wavelet_level)
 
+                # Generate FFT spectrum
                 x = arr - arr.mean()
                 fft = np.fft.rfft(x)
                 freqs = np.fft.rfftfreq(len(x), d=sample_period)
                 mag = np.abs(fft)
                 spec_df = pd.DataFrame({'freq_hz': freqs, 'magnitude': mag, 'metric': metric})
-                spec_df.to_csv(tables_dir / f'{label}_{metric}_spectrum.csv', index=False)
                 spec_df_plot = spec_df[spec_df['freq_hz'] > 0]
 
+                # Save FFT spectrum to CSV
+                spec_df.to_csv(tables_dir / f'{label}_{metric}_spectrum.csv', index=False)
+
+                # Save FFT plot
                 fft_path = pcap_dir / f'{metric}_fft.html'
                 plot_fft_spectrum(spec_df_plot, label, fft_path)
                 plot_files.append((f'{metric.upper()} FFT', fft_path))
 
+                # Generate STFT spectrogram
                 f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
                 if z.size:
                     if use_linear:
@@ -466,12 +520,12 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                         plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, db_scale=True)
                     plot_files.append((f'{metric.upper()} Spectrogram', spec_path))
 
-            lafft_df = flow_lafft_features(all_packets, cfg.flow_pkt_limit)
-            if not lafft_df.empty:
-                lafft_df['label'] = label
-                lafft_df['pcap'] = label
-                lafft_df.to_csv(tables_dir / f'{label}_lafft_flows.csv', index=False)
-
+            # Generate time series plot
+            ts_path = pcap_dir / 'time_series.html'
+            plot_time_series(ts_df, label, ts_path)
+            plot_files.append(('Time Series', ts_path))
+            
+            # Generate dashboard
             _generate_pcap_index(label, plot_files, pcap_dir)
 
             print(f'Update {update_count}: processed {len(all_packets)} packets')

@@ -47,10 +47,11 @@ def analyze(
         start_sec: Skip packets before this timestamp.
         end_sec: Stop processing at this timestamp.
         spec_norm_mode: Spectrogram normalization ("per-pcap" or "global").
-        spec_scale_mode: Spectrogram scale ("linear" or "log").
+        spectrogram_duration_sec: Duration of spectrogram X-axis in seconds (sliding window).
+        live_label: Prefix for output filenames.
 
     Returns:
-        Dictionary with analysis summary including pcap list and classifier metrics.
+        Dictionary with live capture summary including packet counts.
     """
     if spec_norm_mode not in ("per-pcap", "global"):
         raise typer.BadParameter("spec_norm_mode must be 'per-pcap' or 'global'")
@@ -87,39 +88,34 @@ def _list_interfaces():
 @app.command()
 def live(
     interface: str = typer.Option(..., help='Network interface to capture from (e.g., eth0, wlan0)'),
-    output_dir: Path = typer.Option(Path('./results'), help='Directory for reports, tables, and plots'),
-    update_interval: int = typer.Option(5, help='Update interval in seconds for live visualization'),
+    output_dir: Path = typer.Option(Path('./results'), help='Directory for spectrogram dashboard and plots'),
+    update_interval: int = typer.Option(5, help='Update interval in seconds for live spectrogram'),
     capture_rotation_sec: int = typer.Option(60, help='Rotation interval in seconds for captured pcap files'),
     bin_ms: int = typer.Option(20, help='Time-bin width in milliseconds for aggregate series'),
-    flow_pkt_limit: int = typer.Option(64, help='Packets per flow for LaFFT vectors'),
     stft_window: int = typer.Option(256, help='STFT window length in samples'),
     stft_overlap_ratio: float = typer.Option(0.75, help='STFT overlap ratio'),
-    wavelet: str = typer.Option('db1', help='Wavelet family name'),
-    wavelet_level: int = typer.Option(2, help='Wavelet decomposition level'),
-    top_n_freq: int = typer.Option(32, help='How many FFT bins to keep as explicit features'),
     spec_norm_mode: str = typer.Option("per-pcap", help='Normalization: per-pcap or global', case_sensitive=False),
     spec_scale_mode: str = typer.Option("linear", help='Scale: linear or log', case_sensitive=False),
+    spectrogram_duration_sec: int = typer.Option(300, help='Duration of spectrogram X-axis in seconds (sliding window)'),
     live_label: str = typer.Option("live", help='Label prefix for live capture output'),
 ):
-    """Capture live network traffic and analyze in real-time.
+    """Capture live network traffic and display real-time spectrogram dashboard.
 
     Uses scapy to capture packets from a network interface and
-    produces periodic frequency-domain visualizations.
+    produces a live-updating spectrogram visualization.
 
     Args:
         interface: Network interface name (e.g., eth0, wlan0).
-        output_dir: Directory for output CSV tables and HTML figures.
-        update_interval: Seconds between visualization updates.
+        output_dir: Directory for spectrogram dashboard and HTML figures.
+        update_interval: Seconds between spectrogram updates.
         capture_rotation_sec: Seconds before rotating to new pcap file.
         bin_ms: Time resolution for aggregate time series bins.
-        flow_pkt_limit: Number of packets per flow for LaFFT features.
         stft_window: STFT window size in samples.
         stft_overlap_ratio: STFT window overlap (0.0-1.0).
-        wavelet: PyWavelets wavelet family name.
-        wavelet_level: Number of DWT decomposition levels.
-        top_n_freq: Number of FFT magnitude bins to export.
         spec_norm_mode: Spectrogram normalization ("per-pcap" or "global").
         spec_scale_mode: Spectrogram scale ("linear" or "log").
+        live_label: Prefix for output filenames.
+        spectrogram_duration_sec: Duration of spectrogram X-axis in seconds (sliding window).
         live_label: Prefix for output filenames.
 
     Returns:
@@ -143,18 +139,19 @@ def live(
         input_dir=Path('/tmp'),
         output_dir=output_dir,
         bin_ms=bin_ms,
-        flow_pkt_limit=flow_pkt_limit,
+        flow_pkt_limit=64,
         stft_window=stft_window,
         stft_overlap_ratio=stft_overlap_ratio,
-        wavelet=wavelet,
-        wavelet_level=wavelet_level,
-        top_n_freq=top_n_freq,
+        wavelet='db1',
+        wavelet_level=2,
+        top_n_freq=32,
         spec_norm_mode=spec_norm_mode,
         spec_scale_mode=spec_scale_mode,
         interface=interface,
         update_interval=update_interval,
         capture_rotation_sec=capture_rotation_sec,
         live_label=live_label,
+        spectrogram_duration_sec=spectrogram_duration_sec,
     )
 
     def signal_handler(sig, frame):

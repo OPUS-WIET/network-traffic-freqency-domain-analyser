@@ -79,3 +79,49 @@ results/
 3. Read `docs/02_methodology.md` before modifying feature code
 4. Implement new features in `plots.py`, wire in `pipeline.py`
 5. If changing defaults, update `config.py`, `README.md`, and docs together
+
+## NEW: Enhanced Live Mode
+
+The live mode now includes ALL the same outputs as batch processing:
+
+### Features
+- ✅ Time series plots (HTML + CSV)
+- ✅ FFT spectrum plots (HTML + CSV)
+- ✅ STFT spectrograms with fixed duration
+- ✅ Complete dashboard
+- ✅ All data tables
+
+### Fixed-Duration Spectrograms
+Use `--spectrogram-duration-sec` to maintain constant X-axis length:
+- Pre-fills with zero values until real packets arrive
+- Ensures spectrogram starts at full duration immediately
+- Prevents growing window effect
+
+### Usage
+```bash
+# Basic live capture
+teams-freq live --interface eth0
+
+# With 2-minute fixed window
+teams-freq live --interface eth0 --spectrogram-duration-sec 120
+```
+
+### Scripts
+- `run_live_flex.sh` - Continuous capture
+- `run_live_timeout_flex.sh` - Auto-stop after duration
+- Both support all CLI arguments
+
+## NEW: Zero-Filled Warm-Up
+
+When packets start after the window begins:
+1. Empty bins (zeros) fill the gap
+2. Full duration maintained from first update
+3. Clear visualization of when packets arrive
+4. No dummy packets - uses real zeros
+
+## Agent Workflow for Live Mode
+
+1. Use `run_live_flex.sh` for continuous monitoring
+2. Use `run_live_timeout_flex.sh` for timed captures
+3. All outputs match batch processing format
+4. Fixed-duration ensures stable visualizations
