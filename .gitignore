@@ -1,4 +1,4 @@
 results
 pcaps
 .venv
-docs
+__pycache__

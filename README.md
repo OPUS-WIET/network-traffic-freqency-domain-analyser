@@ -103,17 +103,70 @@ teams-freq \
 
 ## Live Capture
 
-You can also analyze live network traffic from an interface:
+You can also analyze live network traffic from an interface with **enhanced features**:
 
+### Basic Usage
 ```bash
 teams-freq live --interface eth0 --output-dir ./results
 ```
 
-Parameters specific to live mode:
+### Enhanced Live Mode (NEW!)
+The live mode now includes **all the same outputs as batch processing**:
+
+- ✅ **Time series plots** - Packet and byte counts over time
+- ✅ **FFT spectrum plots** - Frequency domain analysis
+- ✅ **STFT spectrograms** - Time-frequency visualization
+- ✅ **Complete dashboard** - Unified HTML dashboard
+- ✅ **CSV data tables** - All raw data exported
+
+### Fixed-Duration Spectrograms (NEW!)
+Use `--spectrogram-duration-sec` to maintain constant X-axis length:
+
+```bash
+teams-freq live \
+  --interface eth0 \
+  --spectrogram-duration-sec 120 \
+  --output-dir ./results
+```
+
+This pre-fills the window with **zero values** until real packets arrive, ensuring the spectrogram starts at full duration immediately.
+
+### All Live Parameters
+```bash
+teams-freq live \
+  --interface eth0 \
+  --output-dir ./results \
+  --update-interval 2 \
+  --spectrogram-duration-sec 60 \
+  --stft-window 512 \
+  --stft-overlap-ratio 0.75 \
+  --spec-scale-mode linear
+```
+
 - `--interface`: Network interface name (e.g., eth0, wlan0)
-- `--update-interval`: Seconds between visualization updates (default: 5)
-- `--capture-rotation-sec`: Seconds before rotating to a new pcap file (default: 60)
-- `--live-label`: Label prefix for output files (default: "live")
+- `--update-interval`: Seconds between updates (default: 5)
+- `--spectrogram-duration-sec`: X-axis duration in seconds (default: 300)
+- `--capture-rotation-sec`: PCAP rotation interval (default: 60)
+- `--live-label`: Output label prefix (default: "live")
+- All other parameters match batch mode
+
+### Convenient Scripts
+Three scripts are provided for easy use:
+
+1. **`run_live_flex.sh`** - Continuous capture (Ctrl+C to stop)
+   ```bash
+   sudo ./run_live_flex.sh [duration] [interface] [cli-args...]
+   ```
+
+2. **`run_live_timeout_flex.sh`** - Auto-stop after duration
+   ```bash
+   sudo ./run_live_timeout_flex.sh [duration] [interface] [cli-args...]
+   ```
+
+3. **Direct CLI** - Full control
+   ```bash
+   sudo python -m teams_freq_project.cli live [args...]
+   ```
 
 List available interfaces:
 ```bash
