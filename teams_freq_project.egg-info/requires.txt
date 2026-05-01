@@ -11,3 +11,4 @@ pywavelets>=1.6.0
 tqdm>=4.66
 joblib>=1.4
 dpkt>=1.9.8
+scapy>=2.6

@@ -51,7 +51,7 @@ Three scripts are provided for easy use:
 
 3. **Direct CLI**
    ```bash
-   sudo python -m teams_freq_project.cli live [args...]
+   sudo-teams-freq live [args...]
    ```
 
 ## Usage Examples
@@ -121,10 +121,10 @@ Existing scripts continue to work. To use new features:
 
 ```bash
 # Old way (still works)
-teams-freq live --interface eth0
+sudo-teams-freq live --interface eth0
 
 # New way with enhancements
-teams-freq live --interface eth0 --spectrogram-duration-sec 120
+sudo-teams-freq live --interface eth0 --spectrogram-duration-sec 120
 ```
 
 ## Best Practices

@@ -4,6 +4,7 @@ teams_freq_project/__init__.py
 teams_freq_project/cli.py
 teams_freq_project/config.py
 teams_freq_project/features.py
+teams_freq_project/live_capture.py
 teams_freq_project/pcap_reader.py
 teams_freq_project/pipeline.py
 teams_freq_project/plots.py
