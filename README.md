@@ -42,11 +42,35 @@ teams_freq_project/
 
 ## Installation
 
-### 1. Create a virtual environment
+### 0. Set up environment (recommended)
+
+Before starting, source the environment setup script to configure paths and create the virtual environment:
 
 ```bash
+source env.bash
+```
+
+This will:
+- Create a Python virtual environment if it doesn't exist
+- Install the package in development mode
+- Activate the virtual environment
+- Set up your PATH and PYTHONPATH correctly
+- Create the `sudo-teams-freq` alias for easy sudo execution
+
+### Manual Setup (alternative)
+
+If you prefer to set up the environment manually:
+
+```bash
+# Create a virtual environment
 python -m venv .venv
+
+# Activate it
 source .venv/bin/activate
+
+# Install the package
+pip install -U pip
+pip install -e .
 ```
 
 On Windows PowerShell:
@@ -54,11 +78,6 @@ On Windows PowerShell:
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-```
-
-### 2. Install the package
-
-```bash
 pip install -U pip
 pip install -e .
 ```
@@ -81,13 +100,14 @@ The filename stem becomes the class label and the figure prefix. That means `aud
 ## Run
 
 ```bash
-teams-freq --input-dir ./pcaps --output-dir ./results
+# Basic batch analysis
+teams-freq analyze --input-dir ./pcaps --output-dir ./results
 ```
 
 A more explicit run with tunable parameters:
 
 ```bash
-teams-freq \
+teams-freq analyze \
   --input-dir ./pcaps \
   --output-dir ./results \
   --bin-ms 20 \
@@ -107,7 +127,8 @@ You can also analyze live network traffic from an interface with **enhanced feat
 
 ### Basic Usage
 ```bash
-teams-freq live --interface eth0 --output-dir ./results
+# Basic live capture
+sudo-teams-freq live --interface eth0 --output-dir ./results
 ```
 
 ### Enhanced Live Mode (NEW!)
@@ -123,7 +144,8 @@ The live mode now includes **all the same outputs as batch processing**:
 Use `--spectrogram-duration-sec` to maintain constant X-axis length:
 
 ```bash
-teams-freq live \
+# Live capture with 120-second fixed window
+sudo-teams-freq live \
   --interface eth0 \
   --spectrogram-duration-sec 120 \
   --output-dir ./results
@@ -133,7 +155,8 @@ This pre-fills the window with **zero values** until real packets arrive, ensuri
 
 ### All Live Parameters
 ```bash
-teams-freq live \
+# Full live capture with all parameters
+sudo-teams-freq live \
   --interface eth0 \
   --output-dir ./results \
   --update-interval 2 \
@@ -155,17 +178,20 @@ Three scripts are provided for easy use:
 
 1. **`run_live_flex.sh`** - Continuous capture (Ctrl+C to stop)
    ```bash
+   # Run with sudo-teams-freq
    sudo ./run_live_flex.sh [duration] [interface] [cli-args...]
    ```
 
 2. **`run_live_timeout_flex.sh`** - Auto-stop after duration
    ```bash
+   # Run with sudo-teams-freq
    sudo ./run_live_timeout_flex.sh [duration] [interface] [cli-args...]
    ```
 
 3. **Direct CLI** - Full control
    ```bash
-   sudo python -m teams_freq_project.cli live [args...]
+   # Use the sudo-teams-freq alias
+   sudo-teams-freq live [args...]
    ```
 
 List available interfaces:
