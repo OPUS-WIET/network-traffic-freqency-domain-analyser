@@ -417,6 +417,7 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
 
     all_packets: list = []
     update_count = 0
+    capture_start = time.time()  # Track when capture started
 
     try:
         for chunk in start_live_capture(
@@ -437,7 +438,8 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                 current_time = time.time()
                 
                 # Calculate the time range we need to cover
-                window_start = current_time - spectrogram_duration_sec
+                window_end = current_time
+                window_start = window_end - spectrogram_duration_sec
                 
                 # Get absolute timestamps from packets
                 if len(all_packets) > 0:
@@ -445,7 +447,7 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                     
                     # Check if we need to extend with zero-filled bins
                     if first_absolute_time > window_start:
-                        # Calculate how many empty bins we need
+                        # Calculate how many empty bins we need before the first real packet
                         time_before_first = first_absolute_time - window_start
                         empty_bins_needed = int(time_before_first / (cfg.bin_ms / 1000.0))
                         
@@ -474,12 +476,58 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                             # Concatenate empty bins with real data
                             ts_df = pd.concat([empty_df, ts_df], ignore_index=True)
                             ts_df['bin_idx'] = range(len(ts_df))
+                    else:
+                        # First packet is before window start, need to filter out old packets
+                        # Adjust real data to be relative to window_start
+                        ts_df['time_s'] = ts_df['time_s'] + (first_absolute_time - window_start)
+                        # Filter to keep only data within our window
+                        ts_df = ts_df[ts_df['time_s'] >= 0]
+                        ts_df = ts_df[ts_df['time_s'] <= spectrogram_duration_sec]
+                        ts_df['bin_idx'] = range(len(ts_df))
+                else:
+                    # No packets yet, create a time series with all zeros covering the full window
+                    window_bins = int(spectrogram_duration_sec * 1000 / cfg.bin_ms)
+                    empty_bins = []
+                    for i in range(window_bins):
+                        rel_time = i * (cfg.bin_ms / 1000.0)
+                        empty_bins.append({
+                            'bin_idx': i,
+                            'time_s': rel_time,
+                            'packet_count': 0,
+                            'byte_count': 0
+                        })
+                    ts_df = pd.DataFrame(empty_bins)
                 
-                # Filter to keep only the window we want (should already be correct)
-                ts_df = ts_df[ts_df['time_s'] <= spectrogram_duration_sec]
+                # Ensure we have exactly the right duration (fill with zeros if needed at the end)
+                expected_duration = spectrogram_duration_sec
+                actual_duration = ts_df['time_s'].max() if len(ts_df) > 0 else 0
+                
+                if actual_duration < expected_duration:
+                    # Need to add more zero bins to reach the full duration
+                    additional_bins_needed = int((expected_duration - actual_duration) / (cfg.bin_ms / 1000.0))
+                    if additional_bins_needed > 0:
+                        additional_bins = []
+                        start_idx = len(ts_df)
+                        for i in range(additional_bins_needed):
+                            rel_time = actual_duration + i * (cfg.bin_ms / 1000.0)
+                            additional_bins.append({
+                                'bin_idx': start_idx + i,
+                                'time_s': rel_time,
+                                'packet_count': 0,
+                                'byte_count': 0
+                            })
+                        additional_df = pd.DataFrame(additional_bins)
+                        ts_df = pd.concat([ts_df, additional_df], ignore_index=True)
+                        ts_df['bin_idx'] = range(len(ts_df))
+                
+                # For live mode, we want to show the full window
+                display_window_start = window_start
                 
                 # Update all_packets to prevent memory growth
                 all_packets = [pkt for pkt in all_packets if pkt[0] >= window_start]
+            else:
+                # No window specified, use full data
+                display_window_start = None
 
             # Save time series to CSV
             ts_df.to_csv(tables_dir / f'{label}_time_series.csv', index=False)
@@ -505,25 +553,43 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                 fft_path = pcap_dir / f'{metric}_fft.html'
                 plot_fft_spectrum(spec_df_plot, label, fft_path)
                 plot_files.append((f'{metric.upper()} FFT', fft_path))
-
+                
                 # Generate STFT spectrogram
                 f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
                 if z.size:
                     if use_linear:
                         z_norm, is_normalized = _normalize_spectrogram_linear(z, None)
                         spec_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', spec_path, normalized=is_normalized)
+                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', spec_path, normalized=is_normalized, window_start=display_window_start, capture_start=capture_start)
                     else:
                         bounds = (float(z.min()), float(z.max()))
                         z_clipped = _clip_spectrogram_db(z, bounds)
                         spec_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, db_scale=True)
+                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, db_scale=True, window_start=display_window_start, capture_start=capture_start)
                     plot_files.append((f'{metric.upper()} Spectrogram', spec_path))
 
             # Generate time series plot
             ts_path = pcap_dir / 'time_series.html'
-            plot_time_series(ts_df, label, ts_path)
+            plot_time_series(ts_df, label, ts_path, window_start=display_window_start, capture_start=capture_start)
             plot_files.append(('Time Series', ts_path))
+            
+            # Generate wavelet features (if we have enough data)
+            if len(ts_df) > cfg.stft_window:
+                try:
+                    wavelet_features_dict = wavelet_features(ts_df['packet_count'].to_numpy(), cfg.wavelet, cfg.wavelet_level)
+                    if wavelet_features_dict:
+                        wavelet_features_df = pd.DataFrame([wavelet_features_dict])
+                        wavelet_features_df.to_csv(tables_dir / f'{label}_wavelet_features.csv', index=False)
+                except Exception as e:
+                    print(f'[yellow]Wavelet features failed: {e}[/yellow]')
+            
+            # Generate flow-level LaFFT features
+            try:
+                flows_df = flow_lafft_features(all_packets, cfg.flow_pkt_limit)
+                if len(flows_df) > 0:
+                    flows_df.to_csv(tables_dir / f'{label}_lafft_flows.csv', index=False)
+            except Exception as e:
+                print(f'[yellow]LaFFT features failed: {e}[/yellow]')
             
             # Generate dashboard
             _generate_pcap_index(label, plot_files, pcap_dir)

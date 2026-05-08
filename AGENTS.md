@@ -93,9 +93,15 @@ The live mode now includes ALL the same outputs as batch processing:
 
 ### Fixed-Duration Spectrograms
 Use `--spectrogram-duration-sec` to maintain constant X-axis length:
-- Pre-fills with zero values until real packets arrive
-- Ensures spectrogram starts at full duration immediately
-- Prevents growing window effect
+- **True rolling window** - always shows most recent data
+- **Real elapsed time** - X-axis shows actual time elapsed since capture start
+- **At start (t=0)**: Shows **-120s to 0s** (all blank/zero-filled)
+- **At t=60s**: Shows **-60s to 60s** (half blank, half real data)
+- **At t=120s**: Shows **0s to 120s** (fully filled)
+- **At t=240s**: Shows **120s to 240s** (old data scrolls out)
+- Zero-filled beginning at negative times
+- Real data fills from left as packets arrive
+- All plots (time series, FFT, spectrograms) maintain rolling window
 
 ### Usage
 ```bash

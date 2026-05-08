@@ -22,18 +22,26 @@ Live mode now generates all the same outputs as batch processing:
   - All synchronized and timestamped
 
 ### 2. Fixed-Duration Spectrograms
-
+### Fixed-Duration Spectrograms
 The `--spectrogram-duration-sec` parameter maintains a constant X-axis length:
 
 ```bash
 teams-freq live --interface eth0 --spectrogram-duration-sec 120
 ```
 
+**Rolling Window Behavior:**
+- **At start (t=0)**: Shows **-120s to 0s** (all blank/zero-filled)
+- **At t=60s**: Shows **-60s to 60s** (half blank, half real data)
+- **At t=120s**: Shows **0s to 120s** (fully filled)
+- **At t=240s**: Shows **120s to 240s** (old data scrolls out)
+
 **Benefits:**
-- Spectrogram starts at full duration immediately
-- No growing window effect
-- Stable visualization for monitoring
-- Zero-filled warm-up period until real packets arrive
+- **True rolling window** - always shows most recent data
+- **Real elapsed time** - X-axis shows actual time elapsed since capture start
+- **Zero-filled beginning** - starts with blank data at negative times
+- **Real data fills from left** - packets appear and move right
+- **Consistent size** - maintains same dimensions throughout
+- **Clear time labeling** - shows actual elapsed time ranges
 
 ### 3. Convenient Scripts
 
@@ -81,10 +89,12 @@ sudo ./run_live_flex.sh 600 eth0 \
 sudo ./run_live_timeout_flex.sh 120 wlan0 \
   --spectrogram-duration-sec 60
 ```
-- 2 minutes of capture
-- 1-minute window
-- Empty bins until packets arrive
-- Clear visualization of packet start time
+- 2 minutes of capture with 60-second rolling window
+- **At start**: Shows **-60s to 0s** (all blank)
+- **At t=30s**: Shows **-30s to 30s** (half blank, half real data)
+- **At t=60s**: Shows **0s to 60s** (fully filled)
+- **At t=120s**: Shows **60s to 120s** (old data scrolls out)
+- Clear visualization of packet arrival timing as data fills from left
 
 ## Technical Details
 
@@ -148,9 +158,12 @@ sudo-teams-freq live --interface eth0 --spectrogram-duration-sec 120
 ### Visualization
 
 - Use `--spec-scale-mode log` for wide frequency ranges
-- Fixed-duration ensures consistent X-axis
-- Zero-filled warm-up shows clear packet start time
-- All plots update simultaneously
+- Rolling window ensures consistent X-axis size
+- Zero-filled beginning at negative times
+- **True rolling window** - time range slides forward (e.g., -120s to 0s → 0s to 120s → 120s to 240s)
+- Real data fills from left, older data scrolls out right
+- Clear time labeling shows actual window ranges
+- All plots update simultaneously with rolling window
 
 ## Troubleshooting
 

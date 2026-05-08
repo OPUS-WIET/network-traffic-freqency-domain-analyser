@@ -63,11 +63,35 @@ teams_freq_project/
 
 ## Installation
 
-### 1. Create a virtual environment
+### 0. Set up environment (recommended)
+
+Before starting, source the environment setup script to configure paths and create the virtual environment:
 
 ```bash
+source env.bash
+```
+
+This will:
+- Create a Python virtual environment if it doesn't exist
+- Install the package in development mode
+- Activate the virtual environment
+- Set up your PATH and PYTHONPATH correctly
+- Create the `sudo-teams-freq` alias for easy sudo execution
+
+### Manual Setup (alternative)
+
+If you prefer to set up the environment manually:
+
+```bash
+# Create a virtual environment
 python -m venv .venv
+
+# Activate it
 source .venv/bin/activate
+
+# Install the package
+pip install -U pip
+pip install -e .
 ```
 
 On Windows PowerShell:
@@ -75,11 +99,6 @@ On Windows PowerShell:
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-```
-
-### 2. Install the package
-
-```bash
 pip install -U pip
 pip install -e .
 ```
@@ -102,13 +121,14 @@ The filename stem becomes the class label and the figure prefix. That means `aud
 ## Run
 
 ```bash
-teams-freq --input-dir ./pcaps --output-dir ./results
+# Basic batch analysis
+teams-freq analyze --input-dir ./pcaps --output-dir ./results
 ```
 
 A more explicit run with tunable parameters:
 
 ```bash
-teams-freq \
+teams-freq analyze \
   --input-dir ./pcaps \
   --output-dir ./results \
   --bin-ms 20 \
@@ -124,43 +144,67 @@ teams-freq \
 
 ## Live Capture
 
-You can also analyze live network traffic from an interface with **enhanced features**:
+You can also analyze live network traffic from an interface with **enhanced features** and **full parameter support**:
 
 ### Basic Usage
 ```bash
-teams-freq live --interface eth0 --output-dir ./results
+# Basic live capture
+sudo-teams-freq live --interface eth0 --output-dir ./results
 ```
 
 ### Enhanced Live Mode (NEW!)
-The live mode now includes **all the same outputs as batch processing**:
+The live mode now includes **all the same outputs and parameters as batch processing**:
 
 - ✅ **Time series plots** - Packet and byte counts over time
 - ✅ **FFT spectrum plots** - Frequency domain analysis
 - ✅ **STFT spectrograms** - Time-frequency visualization
+- ✅ **Wavelet features** - DWT-based summaries (when enabled)
+- ✅ **Flow-level LaFFT** - Flow fingerprinting (when enabled)
 - ✅ **Complete dashboard** - Unified HTML dashboard
 - ✅ **CSV data tables** - All raw data exported
+- ✅ **Full parameter support** - All batch mode parameters available
 
 ### Fixed-Duration Spectrograms (NEW!)
 Use `--spectrogram-duration-sec` to maintain constant X-axis length:
 
 ```bash
-teams-freq live \
+# Live capture with 120-second rolling window
+sudo-teams-freq live \
   --interface eth0 \
   --spectrogram-duration-sec 120 \
   --output-dir ./results
 ```
 
-This pre-fills the window with **zero values** until real packets arrive, ensuring the spectrogram starts at full duration immediately.
+**Rolling Window Behavior:**
+- **At start (t=0)**: Shows time range from **-120s to 0s** (all blank)
+- **As time progresses**: Window slides forward, always showing most recent 120 seconds
+- **At t=60s**: Shows **-60s to 60s** (first half blank, second half with real data)
+- **At t=120s**: Shows **0s to 120s** (fully filled with real data)
+- **At t=240s**: Shows **120s to 240s** (oldest data scrolls out)
+
+**Key Features:**
+- **True rolling window** - always shows the most recent data
+- **Zero-filled beginning** - starts with blank data at negative times
+- **Real data fills from left** - packets appear and move right as time advances
+- **Consistent size** - spectrogram maintains same dimensions
+- **Clear time labeling** - shows actual time ranges in plot titles
+- **Full parameter parity** - all batch mode features now available in live mode
 
 ### All Live Parameters
 ```bash
-teams-freq live \
+# Full live capture with all parameters
+sudo-teams-freq live \
   --interface eth0 \
   --output-dir ./results \
   --update-interval 2 \
   --spectrogram-duration-sec 60 \
+  --bin-ms 20 \
+  --flow-pkt-limit 64 \
   --stft-window 512 \
   --stft-overlap-ratio 0.75 \
+  --wavelet db1 \
+  --wavelet-level 2 \
+  --top-n-freq 32 \
   --spec-scale-mode linear
 ```
 
@@ -169,29 +213,32 @@ teams-freq live \
 - `--spectrogram-duration-sec`: X-axis duration in seconds (default: 300)
 - `--capture-rotation-sec`: PCAP rotation interval (default: 60)
 - `--live-label`: Output label prefix (default: "live")
-- All other parameters match batch mode
+- **All other parameters match batch mode** (bin-ms, flow-pkt-limit, stft-window, etc.)
 
 ### Convenient Scripts
 Three scripts are provided for easy use:
 
 1. **`run_live_flex.sh`** - Continuous capture (Ctrl+C to stop)
    ```bash
+   # Run with sudo-teams-freq
    sudo ./run_live_flex.sh [duration] [interface] [cli-args...]
    ```
 
 2. **`run_live_timeout_flex.sh`** - Auto-stop after duration
    ```bash
+   # Run with sudo-teams-freq
    sudo ./run_live_timeout_flex.sh [duration] [interface] [cli-args...]
    ```
 
 3. **Direct CLI** - Full control
    ```bash
-   sudo python -m teams_freq_project.cli live [args...]
+   # Use the sudo-teams-freq alias
+   sudo-teams-freq live [args...]
    ```
 
 List available interfaces:
 ```bash
-teams-freq live --help
+sudo-teams-freq live --help
 ```
 
 ## Output

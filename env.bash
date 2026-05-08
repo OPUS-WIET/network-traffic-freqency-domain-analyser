@@ -22,6 +22,9 @@ if [ -f "$SCRIPT_DIR/.venv/bin/activate" ]; then
     source "$SCRIPT_DIR/.venv/bin/activate"
 fi
 
+# Add bin to PATH
+export PATH="$SCRIPT_DIR/.venv/bin:$PATH"
+
 # Add the project directory to PYTHONPATH
 export PYTHONPATH="$SCRIPT_DIR:$PYTHONPATH"
 
