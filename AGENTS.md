@@ -131,3 +131,45 @@ When packets start after the window begins:
 2. Use `run_live_timeout_flex.sh` for timed captures
 3. All outputs match batch processing format
 4. Fixed-duration ensures stable visualizations
+
+## Per-Flow Live Analysis
+
+Live mode can now track individual network flows and display per-flow analysis:
+
+### Features
+- **Flow Detection**: Packets grouped by 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol)
+- **Flow Grid**: 5-column grid showing packet spectrograms for each active flow
+- **Flow Detail Pages**: Individual pages with packet time series, byte time series, FFT, and spectrogram
+- **Stale Flow Removal**: Flows hidden from grid after `spectrogram-duration-sec` with no packets (detail pages remain)
+- **LRU Eviction**: Oldest flows evicted when exceeding `--max-flows-tracked` (default: 32)
+- **Auto-Refresh**: Both grid and flow detail pages refresh every 5 seconds
+
+### CLI Options
+```bash
+--enable-flow-analysis    # Enable per-flow analysis (default: true)
+--max-flows-tracked       # Maximum flows to track (default: 32)
+```
+
+### Output Structure
+```
+results/figures/live/
+├── index.html            # Main dashboard with "View All Flows" link
+├── flows.html            # 5-column grid with flow spectrograms
+├── time_series.html      # Aggregate time series
+├── packet_fft.html       # Aggregate FFT
+├── packet_spectrogram.html
+└── flows/
+    ├── <srcip>_<srcport>_<dstip>_<dstport>_<proto>/
+    │   ├── index.html    # Flow detail page
+    │   ├── time_series.html
+    │   ├── packet_fft.html
+    │   └── packet_spectrogram.html
+    └── ...
+```
+
+### Implementation Notes
+- FlowTracker class in `live_capture.py` manages per-flow packet storage
+- `_generate_flows_overview()` creates the grid view
+- `_generate_flow_index()` creates per-flow detail pages
+- Time alignment uses consistent `current_time` calculated once per update iteration
+- Stale filtering uses `spectrogram_duration_sec` as threshold

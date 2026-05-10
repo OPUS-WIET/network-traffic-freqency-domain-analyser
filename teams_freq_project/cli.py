@@ -103,6 +103,8 @@ def live(
     spec_scale_mode: str = typer.Option("linear", help='Scale: linear or log', case_sensitive=False),
     spectrogram_duration_sec: int = typer.Option(300, help='Duration of spectrogram X-axis in seconds (rolling window). Use --spectrogram-duration-sec to control the time window shown in plots'),
     live_label: str = typer.Option("live", help='Label prefix for live capture output'),
+    enable_flow_analysis: bool = typer.Option(True, help='Enable per-flow analysis in live mode'),
+    max_flows_tracked: int = typer.Option(32, help='Maximum number of flows to track in live mode'),
 ):
     """Capture live network traffic and display real-time spectrogram dashboard.
 
@@ -125,6 +127,8 @@ def live(
         spec_scale_mode: Spectrogram scale ("linear" or "log").
         spectrogram_duration_sec: Duration of spectrogram X-axis in seconds (rolling window).
         live_label: Prefix for output filenames.
+        enable_flow_analysis: Enable per-flow analysis in live mode.
+        max_flows_tracked: Maximum number of flows to track in live mode.
 
     Returns:
         Dictionary with live capture summary including packet counts.
@@ -160,6 +164,8 @@ def live(
         capture_rotation_sec=capture_rotation_sec,
         live_label=live_label,
         spectrogram_duration_sec=spectrogram_duration_sec,
+        enable_flow_analysis=enable_flow_analysis,
+        max_flows_tracked=max_flows_tracked,
     )
 
     def signal_handler(sig, frame):

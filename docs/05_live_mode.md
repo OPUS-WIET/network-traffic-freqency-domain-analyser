@@ -187,6 +187,56 @@ sudo-teams-freq live --interface eth0 --spectrogram-duration-sec 120
 - Use shorter spectrogram duration
 - Check system resources
 
+## Per-Flow Live Analysis
+
+The live mode now includes per-flow analysis that divides traffic into separate flows.
+
+### Features
+
+- **Flow Detection**: Packets grouped by 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol)
+- **Flow Grid**: 5-column grid showing packet spectrograms for each active flow
+- **Flow Detail Pages**: Individual pages with:
+  - Packet time series
+  - Byte time series
+  - FFT spectrum
+  - Packet spectrogram
+- **Stale Flow Removal**: Flows hidden from grid after no packets for `spectrogram-duration-sec` seconds
+- **LRU Eviction**: When exceeding `--max-flows-tracked` (default: 32), oldest flows are evicted
+- **Auto-Refresh**: Both grid and detail pages refresh every 5 seconds
+
+### CLI Options
+
+```bash
+--enable-flow-analysis    # Enable per-flow analysis (default: true)
+--max-flows-tracked       # Maximum flows to track (default: 32)
+```
+
+### Output Structure
+
+```
+results/figures/live/
+├── index.html            # Main dashboard with "View All Flows" link
+├── flows.html            # 5-column grid with flow spectrograms
+├── time_series.html      # Aggregate time series
+├── packet_fft.html       # Aggregate FFT
+├── packet_spectrogram.html
+└── flows/
+    ├── <srcip>_<srcport>_<dstip>_<dstport>_<proto>/
+    │   ├── index.html    # Flow detail page
+    │   ├── time_series.html
+    │   ├── packet_fft.html
+    │   └── packet_spectrogram.html
+    └── ...
+```
+
+### Implementation Notes
+
+- FlowTracker class in `live_capture.py` manages per-flow packet storage
+- Flow naming format: `srcip_srcport_dstip_dstport_prot` (e.g., `192.168.1.5_443_10.0.0.1_80_TCP`)
+- Time alignment uses consistent `current_time` calculated once per update iteration
+- Stale filtering uses `spectrogram_duration_sec` as threshold
+- Global normalization applied to flow spectrograms
+
 ## Future Enhancements
 
 Potential improvements:

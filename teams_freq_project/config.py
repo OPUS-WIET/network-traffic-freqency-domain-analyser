@@ -31,6 +31,8 @@ class AnalysisConfig:
         capture_rotation_sec: Rotation interval in seconds for live pcap files.
         live_label: Label prefix for live capture output.
         spectrogram_duration_sec: Duration of spectrogram X-axis in seconds (sliding window).
+        enable_flow_analysis: Enable per-flow analysis in live mode.
+        max_flows_tracked: Maximum number of flows to track in live mode.
     """
 
     input_dir: Path
@@ -52,3 +54,5 @@ class AnalysisConfig:
     capture_rotation_sec: int = 60
     live_label: str = "live"
     spectrogram_duration_sec: int = 300
+    enable_flow_analysis: bool = True
+    max_flows_tracked: int = 32

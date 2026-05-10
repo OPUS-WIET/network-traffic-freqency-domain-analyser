@@ -193,6 +193,8 @@ sudo-teams-freq live \
 - `--spectrogram-duration-sec`: X-axis duration in seconds (default: 300)
 - `--capture-rotation-sec`: PCAP rotation interval (default: 60)
 - `--live-label`: Output label prefix (default: "live")
+- `--enable-flow-analysis`: Enable per-flow analysis (default: true)
+- `--max-flows-tracked`: Maximum number of flows to track (default: 32)
 - **All other parameters match batch mode** (bin-ms, flow-pkt-limit, stft-window, etc.)
 
 ### Convenient Scripts
@@ -200,7 +202,7 @@ Three scripts are provided for easy use:
 
 1. **`run_live_flex.sh`** - Continuous capture (Ctrl+C to stop)
    ```bash
-   # Run with sudo-teams-freq
+   # Run with sudo-teams-frezz
    sudo ./run_live_flex.sh [duration] [interface] [cli-args...]
    ```
 
@@ -215,6 +217,41 @@ Three scripts are provided for easy use:
    # Use the sudo-teams-freq alias
    sudo-teams-freq live [args...]
    ```
+
+### Per-Flow Analysis (NEW!)
+Live mode now includes per-flow analysis that divides traffic into separate flows based on 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol):
+
+```bash
+# Enable per-flow analysis (enabled by default)
+sudo-teams-freq live --interface eth0 --enable-flow-analysis --max-flows-tracked 32
+```
+
+**Features:**
+- **Flow Grid View**: 5-column grid showing packet spectrograms for each active flow
+- **Flow Detail Pages**: Individual pages with packet/byte time series, FFT, and spectrogram
+- **Auto-Refresh**: Both grid and detail pages refresh every 5 seconds
+- **Stale Flow Removal**: Flows disappear from the grid after no packets for `spectrogram-duration-sec` seconds (their detail pages remain accessible)
+
+**Output Structure:**
+```
+results/figures/live/
+├── index.html              # Main aggregate dashboard + link to flows
+├── flows.html              # 5-column grid with all active flow spectrograms
+├── time_series.html        # Aggregate time series
+├── packet_fft.html         # Aggregate FFT
+├── packet_spectrogram.html # Aggregate spectrogram
+└── flows/
+    ├── 192.168.1.5_443_10.0.0.1_80_TCP/
+    │   ├── index.html      # Flow detail page
+    │   ├── time_series.html
+    │   ├── packet_fft.html
+    │   └── packet_spectrogram.html
+    └── ...
+```
+
+**Flow Naming**: Flows are named as `srcip_srcport_dstip_dstport_prot` (e.g., `192.168.1.5_443_10.0.0.1_80_TCP`)
+
+**LRU Eviction**: When more than `--max-flows-tracked` flows are active, the oldest (least recently used) flow is removed from tracking.
 
 List available interfaces:
 ```bash
