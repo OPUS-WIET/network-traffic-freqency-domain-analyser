@@ -22,18 +22,26 @@ Live mode now generates all the same outputs as batch processing:
   - All synchronized and timestamped
 
 ### 2. Fixed-Duration Spectrograms
-
+### Fixed-Duration Spectrograms
 The `--spectrogram-duration-sec` parameter maintains a constant X-axis length:
 
 ```bash
 teams-freq live --interface eth0 --spectrogram-duration-sec 120
 ```
 
+**Rolling Window Behavior:**
+- **At start (t=0)**: Shows **-120s to 0s** (all blank/zero-filled)
+- **At t=60s**: Shows **-60s to 60s** (half blank, half real data)
+- **At t=120s**: Shows **0s to 120s** (fully filled)
+- **At t=240s**: Shows **120s to 240s** (old data scrolls out)
+
 **Benefits:**
-- Spectrogram starts at full duration immediately
-- No growing window effect
-- Stable visualization for monitoring
-- Zero-filled warm-up period until real packets arrive
+- **True rolling window** - always shows most recent data
+- **Real elapsed time** - X-axis shows actual time elapsed since capture start
+- **Zero-filled beginning** - starts with blank data at negative times
+- **Real data fills from left** - packets appear and move right
+- **Consistent size** - maintains same dimensions throughout
+- **Clear time labeling** - shows actual elapsed time ranges
 
 ### 3. Convenient Scripts
 
@@ -81,10 +89,12 @@ sudo ./run_live_flex.sh 600 eth0 \
 sudo ./run_live_timeout_flex.sh 120 wlan0 \
   --spectrogram-duration-sec 60
 ```
-- 2 minutes of capture
-- 1-minute window
-- Empty bins until packets arrive
-- Clear visualization of packet start time
+- 2 minutes of capture with 60-second rolling window
+- **At start**: Shows **-60s to 0s** (all blank)
+- **At t=30s**: Shows **-30s to 30s** (half blank, half real data)
+- **At t=60s**: Shows **0s to 60s** (fully filled)
+- **At t=120s**: Shows **60s to 120s** (old data scrolls out)
+- Clear visualization of packet arrival timing as data fills from left
 
 ## Technical Details
 
@@ -148,9 +158,12 @@ sudo-teams-freq live --interface eth0 --spectrogram-duration-sec 120
 ### Visualization
 
 - Use `--spec-scale-mode log` for wide frequency ranges
-- Fixed-duration ensures consistent X-axis
-- Zero-filled warm-up shows clear packet start time
-- All plots update simultaneously
+- Rolling window ensures consistent X-axis size
+- Zero-filled beginning at negative times
+- **True rolling window** - time range slides forward (e.g., -120s to 0s → 0s to 120s → 120s to 240s)
+- Real data fills from left, older data scrolls out right
+- Clear time labeling shows actual window ranges
+- All plots update simultaneously with rolling window
 
 ## Troubleshooting
 
@@ -173,6 +186,56 @@ sudo-teams-freq live --interface eth0 --spectrogram-duration-sec 120
 - Reduce STFT window size
 - Use shorter spectrogram duration
 - Check system resources
+
+## Per-Flow Live Analysis
+
+The live mode now includes per-flow analysis that divides traffic into separate flows.
+
+### Features
+
+- **Flow Detection**: Packets grouped by 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol)
+- **Flow Grid**: 5-column grid showing packet spectrograms for each active flow
+- **Flow Detail Pages**: Individual pages with:
+  - Packet time series
+  - Byte time series
+  - FFT spectrum
+  - Packet spectrogram
+- **Stale Flow Removal**: Flows hidden from grid after no packets for `spectrogram-duration-sec` seconds
+- **LRU Eviction**: When exceeding `--max-flows-tracked` (default: 32), oldest flows are evicted
+- **Auto-Refresh**: Both grid and detail pages refresh every 5 seconds
+
+### CLI Options
+
+```bash
+--enable-flow-analysis    # Enable per-flow analysis (default: true)
+--max-flows-tracked       # Maximum flows to track (default: 32)
+```
+
+### Output Structure
+
+```
+results/figures/live/
+├── index.html            # Main dashboard with "View All Flows" link
+├── flows.html            # 5-column grid with flow spectrograms
+├── time_series.html      # Aggregate time series
+├── packet_fft.html       # Aggregate FFT
+├── packet_spectrogram.html
+└── flows/
+    ├── <srcip>_<srcport>_<dstip>_<dstport>_<proto>/
+    │   ├── index.html    # Flow detail page
+    │   ├── time_series.html
+    │   ├── packet_fft.html
+    │   └── packet_spectrogram.html
+    └── ...
+```
+
+### Implementation Notes
+
+- FlowTracker class in `live_capture.py` manages per-flow packet storage
+- Flow naming format: `srcip_srcport_dstip_dstport_prot` (e.g., `192.168.1.5_443_10.0.0.1_80_TCP`)
+- Time alignment uses consistent `current_time` calculated once per update iteration
+- Stale filtering uses `spectrogram_duration_sec` as threshold
+- Global normalization applied to flow spectrograms
 
 ## Future Enhancements
 

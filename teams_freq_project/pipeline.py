@@ -15,7 +15,7 @@ from .config import AnalysisConfig, DEFAULT_EXTENSIONS
 from .pcap_reader import read_packets
 from .features import build_time_series, aggregate_fft_features, stft_spectrogram, wavelet_features, flow_lafft_features, summarize_series
 from .plots import plot_time_series, plot_fft_spectrum, plot_spectrogram, plot_similarity_heatmap, plot_feature_importance, plot_tsne
-from .live_capture import start_live_capture
+from .live_capture import start_live_capture, FlowTracker, format_flow_name
 
 
 def _read_html_body(path: Path) -> str:
@@ -36,22 +36,29 @@ def _read_html_body(path: Path) -> str:
     return ''
 
 
-def _generate_pcap_index(label: str, plot_files: list[tuple[str, Path]], output_dir: Path):
+def _generate_pcap_index(label: str, plot_files: list[tuple[str, Path]], output_dir: Path, auto_refresh: int = 0, flows_link: bool = False):
     """Generate per-pcap HTML dashboard.
 
     Args:
         label: Capture label.
         plot_files: List of (title, path) tuples.
         output_dir: Output directory.
+        auto_refresh: Refresh interval in seconds (0 = no auto-refresh).
+        flows_link: Whether to include link to flows overview.
     """
     sections = []
     for title, path in plot_files:
         body = _read_html_body(path)
         sections.append(f'<section><h2>{title}</h2>{body}</section>')
+
+    refresh_meta = f'<meta http-equiv="refresh" content="{auto_refresh}">' if auto_refresh > 0 else ''
+    flows_link_html = '<section><a href="flows/flows.html" class="flows-link">View All Flows</a></section>' if flows_link else ''
+
     html = f'''<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
+    {refresh_meta}
     <title>{label} - Analysis Dashboard</title>
     <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
     <style>
@@ -60,10 +67,13 @@ def _generate_pcap_index(label: str, plot_files: list[tuple[str, Path]], output_
         h1 {{ margin: 0; }}
         section {{ background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
         h2 {{ color: #2c3e50; margin-top: 0; }}
+        a.flows-link {{ display: inline-block; background: #3498db; color: white; padding: 10px 20px; border-radius: 5px; text-decoration: none; margin-top: 10px; }}
+        a.flows-link:hover {{ background: #2980b9; }}
     </style>
 </head>
 <body>
     <header><h1>{label}</h1></header>
+    {flows_link_html}
     {chr(10).join(sections)}
 </body>
 </html>'''
@@ -127,6 +137,109 @@ def _generate_central_index(pcap_labels: list[str], output_dir: Path, global_plo
 </body>
 </html>'''
     with open(output_dir / 'index.html', 'w', encoding='utf-8') as f:
+        f.write(html)
+
+
+def _generate_flow_index(flow_name: str, plot_files: list[tuple[str, Path]], output_dir: Path):
+    """Generate per-flow HTML dashboard with auto-refresh.
+
+    Args:
+        flow_name: Flow name (formatted).
+        plot_files: List of (title, path) tuples.
+        output_dir: Output directory.
+    """
+    sections = []
+    for title, path in plot_files:
+        body = _read_html_body(path)
+        sections.append(f'<section><h2>{title}</h2>{body}</section>')
+
+    html = f'''<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="refresh" content="5">
+    <title>Flow: {flow_name}</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }}
+        header {{ background: #2c3e50; color: white; padding: 20px; margin: -20px -20px 20px -20px; }}
+        h1 {{ margin: 0; }}
+        section {{ background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
+        h2 {{ color: #2c3e50; margin-top: 0; }}
+    </style>
+</head>
+<body>
+    <header><h1>Flow: {flow_name}</h1></header>
+    {chr(10).join(sections)}
+</body>
+</html>'''
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with open(output_dir / 'index.html', 'w', encoding='utf-8') as f:
+        f.write(html)
+
+
+def _generate_flows_overview(flow_data: list[tuple[str, Path]], flow_times: list[tuple[str, float]], output_dir: Path, current_time: float, stale_threshold_sec: int):
+    """Generate flows overview page with spectrogram grid.
+
+    Args:
+        flow_data: List of (flow_name, spectrogram_path) tuples.
+        flow_times: List of (flow_name, last_packet_time) tuples.
+        output_dir: Output directory for flows.html.
+        current_time: Current timestamp.
+        stale_threshold_sec: Flows with no packets in last X seconds are hidden from grid.
+    """
+    flow_time_map = {name: last_time for name, last_time in flow_times}
+
+    active_flow_data = []
+    for flow_name, spec_path in flow_data:
+        last_time = flow_time_map.get(flow_name, 0.0)
+        if last_time > 0 and (current_time - last_time) <= stale_threshold_sec:
+            active_flow_data.append((flow_name, spec_path))
+
+    cells = []
+    for flow_name, spec_path in active_flow_data:
+        spec_body = _read_html_body(spec_path) if spec_path.exists() else '<p>No data</p>'
+        cells.append(f'''
+        <div class="flow-cell">
+            <h3>{flow_name}</h3>
+            <div class="spectrogram">{spec_body}</div>
+            <a href="{flow_name}/index.html" class="details-btn">View Details</a>
+        </div>''')
+
+    html = f'''<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="refresh" content="5">
+    <title>Live Flows</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }}
+        header {{ background: #2c3e50; color: white; padding: 20px; margin: -20px -20px 20px -20px; }}
+        h1 {{ margin: 0; }}
+        section {{ background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
+        h2 {{ color: #2c3e50; margin-top: 0; }}
+        .grid {{ display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px; }}
+        .flow-cell {{ background: white; padding: 15px; border-radius: 8px; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
+        .flow-cell h3 {{ margin: 0 0 10px 0; color: #2c3e50; font-size: 11px; word-break: break-all; }}
+        .flow-cell .spectrogram {{ min-height: 150px; margin-bottom: 10px; }}
+        .flow-cell .spectrogram img {{ max-width: 100%; height: auto; }}
+        .details-btn {{ display: inline-block; background: #3498db; color: white; padding: 8px 16px; border-radius: 4px; text-decoration: none; font-size: 12px; }}
+        .details-btn:hover {{ background: #2980b9; }}
+    </style>
+</head>
+<body>
+    <header><h1>Active Flows</h1></header>
+    <section>
+        <h2>Per-Flow Packet Spectrograms ({len(active_flow_data)} active flows)</h2>
+        <div class="grid">
+            {chr(10).join(cells)}
+        </div>
+    </section>
+</body>
+</html>'''
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with open(output_dir / 'flows.html', 'w', encoding='utf-8') as f:
         f.write(html)
 
 
@@ -392,6 +505,90 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
     return summary
 
 
+def _build_flow_time_series(flow_packets: list, bin_ms: int, spectrogram_duration_sec: int, current_time: float) -> tuple[float | None, pd.DataFrame]:
+    """Build time series for a flow with sliding window.
+
+    Args:
+        flow_packets: List of PacketTuple for this flow.
+        bin_ms: Bin width in milliseconds.
+        spectrogram_duration_sec: Duration of spectrogram window in seconds.
+        current_time: Current timestamp.
+
+    Returns:
+        Tuple of (window_start, time_series_df).
+    """
+    if not flow_packets:
+        window_bins = int(spectrogram_duration_sec * 1000 / bin_ms)
+        empty_bins = []
+        for i in range(window_bins):
+            rel_time = i * (bin_ms / 1000.0)
+            empty_bins.append({
+                'bin_idx': i,
+                'time_s': rel_time,
+                'packet_count': 0,
+                'byte_count': 0
+            })
+        return current_time - spectrogram_duration_sec, pd.DataFrame(empty_bins)
+
+    ts_df = build_time_series(flow_packets, bin_ms)
+
+    if spectrogram_duration_sec > 0:
+        window_end = current_time
+        window_start = window_end - spectrogram_duration_sec
+
+        first_absolute_time = min(pkt[0] for pkt in flow_packets)
+
+        if first_absolute_time > window_start:
+            time_before_first = first_absolute_time - window_start
+            empty_bins_needed = int(time_before_first / (bin_ms / 1000.0))
+
+            if empty_bins_needed > 0:
+                empty_bins = []
+                for i in range(empty_bins_needed):
+                    abs_time = window_start + i * (bin_ms / 1000.0)
+                    rel_time = abs_time - window_start
+                    empty_bins.append({
+                        'bin_idx': i,
+                        'time_s': rel_time,
+                        'packet_count': 0,
+                        'byte_count': 0
+                    })
+
+                empty_df = pd.DataFrame(empty_bins)
+                ts_df['time_s'] = ts_df['time_s'] + (first_absolute_time - window_start)
+                ts_df = pd.concat([empty_df, ts_df], ignore_index=True)
+                ts_df['bin_idx'] = range(len(ts_df))
+        else:
+            ts_df['time_s'] = ts_df['time_s'] + (first_absolute_time - window_start)
+            ts_df = ts_df[ts_df['time_s'] >= 0]
+            ts_df = ts_df[ts_df['time_s'] <= spectrogram_duration_sec]
+            ts_df['bin_idx'] = range(len(ts_df))
+
+        expected_duration = spectrogram_duration_sec
+        actual_duration = ts_df['time_s'].max() if len(ts_df) > 0 else 0
+
+        if actual_duration < expected_duration:
+            additional_bins_needed = int((expected_duration - actual_duration) / (bin_ms / 1000.0))
+            if additional_bins_needed > 0:
+                additional_bins = []
+                start_idx = len(ts_df)
+                for i in range(additional_bins_needed):
+                    rel_time = actual_duration + i * (bin_ms / 1000.0)
+                    additional_bins.append({
+                        'bin_idx': start_idx + i,
+                        'time_s': rel_time,
+                        'packet_count': 0,
+                        'byte_count': 0
+                    })
+                additional_df = pd.DataFrame(additional_bins)
+                ts_df = pd.concat([ts_df, additional_df], ignore_index=True)
+                ts_df['bin_idx'] = range(len(ts_df))
+
+        return window_start, ts_df
+
+    return None, ts_df
+
+
 def run_live_analysis(cfg: AnalysisConfig) -> dict:
     """Run live capture analysis with focus on spectrogram dashboard.
 
@@ -417,6 +614,19 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
 
     all_packets: list = []
     update_count = 0
+    capture_start = time.time()
+
+    flow_tracker = None
+    flows_dir = None
+    if cfg.enable_flow_analysis:
+        flow_tracker = FlowTracker(max_flows=cfg.max_flows_tracked)
+        flows_dir = pcap_dir / 'flows'
+        flows_dir.mkdir(parents=True, exist_ok=True)
+        if flows_dir.exists():
+            for subdir in flows_dir.iterdir():
+                if subdir.is_dir():
+                    import shutil
+                    shutil.rmtree(subdir)
 
     try:
         for chunk in start_live_capture(
@@ -429,6 +639,12 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
             update_count += 1
             all_packets.extend(chunk)
 
+            if flow_tracker:
+                flow_tracker.add_packets(chunk)
+                if spectrogram_duration_sec > 0:
+                    window_start = time.time() - spectrogram_duration_sec
+                    flow_tracker.prune_old_packets(window_start)
+
             # Build time series
             ts_df = build_time_series(all_packets, cfg.bin_ms)
             
@@ -437,7 +653,8 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                 current_time = time.time()
                 
                 # Calculate the time range we need to cover
-                window_start = current_time - spectrogram_duration_sec
+                window_end = current_time
+                window_start = window_end - spectrogram_duration_sec
                 
                 # Get absolute timestamps from packets
                 if len(all_packets) > 0:
@@ -445,7 +662,7 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                     
                     # Check if we need to extend with zero-filled bins
                     if first_absolute_time > window_start:
-                        # Calculate how many empty bins we need
+                        # Calculate how many empty bins we need before the first real packet
                         time_before_first = first_absolute_time - window_start
                         empty_bins_needed = int(time_before_first / (cfg.bin_ms / 1000.0))
                         
@@ -474,12 +691,58 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                             # Concatenate empty bins with real data
                             ts_df = pd.concat([empty_df, ts_df], ignore_index=True)
                             ts_df['bin_idx'] = range(len(ts_df))
+                    else:
+                        # First packet is before window start, need to filter out old packets
+                        # Adjust real data to be relative to window_start
+                        ts_df['time_s'] = ts_df['time_s'] + (first_absolute_time - window_start)
+                        # Filter to keep only data within our window
+                        ts_df = ts_df[ts_df['time_s'] >= 0]
+                        ts_df = ts_df[ts_df['time_s'] <= spectrogram_duration_sec]
+                        ts_df['bin_idx'] = range(len(ts_df))
+                else:
+                    # No packets yet, create a time series with all zeros covering the full window
+                    window_bins = int(spectrogram_duration_sec * 1000 / cfg.bin_ms)
+                    empty_bins = []
+                    for i in range(window_bins):
+                        rel_time = i * (cfg.bin_ms / 1000.0)
+                        empty_bins.append({
+                            'bin_idx': i,
+                            'time_s': rel_time,
+                            'packet_count': 0,
+                            'byte_count': 0
+                        })
+                    ts_df = pd.DataFrame(empty_bins)
                 
-                # Filter to keep only the window we want (should already be correct)
-                ts_df = ts_df[ts_df['time_s'] <= spectrogram_duration_sec]
+                # Ensure we have exactly the right duration (fill with zeros if needed at the end)
+                expected_duration = spectrogram_duration_sec
+                actual_duration = ts_df['time_s'].max() if len(ts_df) > 0 else 0
+                
+                if actual_duration < expected_duration:
+                    # Need to add more zero bins to reach the full duration
+                    additional_bins_needed = int((expected_duration - actual_duration) / (cfg.bin_ms / 1000.0))
+                    if additional_bins_needed > 0:
+                        additional_bins = []
+                        start_idx = len(ts_df)
+                        for i in range(additional_bins_needed):
+                            rel_time = actual_duration + i * (cfg.bin_ms / 1000.0)
+                            additional_bins.append({
+                                'bin_idx': start_idx + i,
+                                'time_s': rel_time,
+                                'packet_count': 0,
+                                'byte_count': 0
+                            })
+                        additional_df = pd.DataFrame(additional_bins)
+                        ts_df = pd.concat([ts_df, additional_df], ignore_index=True)
+                        ts_df['bin_idx'] = range(len(ts_df))
+                
+                # For live mode, we want to show the full window
+                display_window_start = window_start
                 
                 # Update all_packets to prevent memory growth
                 all_packets = [pkt for pkt in all_packets if pkt[0] >= window_start]
+            else:
+                # No window specified, use full data
+                display_window_start = None
 
             # Save time series to CSV
             ts_df.to_csv(tables_dir / f'{label}_time_series.csv', index=False)
@@ -505,28 +768,153 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                 fft_path = pcap_dir / f'{metric}_fft.html'
                 plot_fft_spectrum(spec_df_plot, label, fft_path)
                 plot_files.append((f'{metric.upper()} FFT', fft_path))
-
+                
                 # Generate STFT spectrogram
                 f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
                 if z.size:
                     if use_linear:
                         z_norm, is_normalized = _normalize_spectrogram_linear(z, None)
                         spec_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', spec_path, normalized=is_normalized)
+                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', spec_path, normalized=is_normalized, window_start=display_window_start, capture_start=capture_start)
                     else:
                         bounds = (float(z.min()), float(z.max()))
                         z_clipped = _clip_spectrogram_db(z, bounds)
                         spec_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, db_scale=True)
+                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, db_scale=True, window_start=display_window_start, capture_start=capture_start)
                     plot_files.append((f'{metric.upper()} Spectrogram', spec_path))
 
             # Generate time series plot
             ts_path = pcap_dir / 'time_series.html'
-            plot_time_series(ts_df, label, ts_path)
+            plot_time_series(ts_df, label, ts_path, window_start=display_window_start, capture_start=capture_start)
             plot_files.append(('Time Series', ts_path))
             
+            # Generate wavelet features (if we have enough data)
+            if len(ts_df) > cfg.stft_window:
+                try:
+                    wavelet_features_dict = wavelet_features(ts_df['packet_count'].to_numpy(), cfg.wavelet, cfg.wavelet_level)
+                    if wavelet_features_dict:
+                        wavelet_features_df = pd.DataFrame([wavelet_features_dict])
+                        wavelet_features_df.to_csv(tables_dir / f'{label}_wavelet_features.csv', index=False)
+                except Exception as e:
+                    print(f'[yellow]Wavelet features failed: {e}[/yellow]')
+            
+            # Generate flow-level LaFFT features
+            try:
+                flows_df = flow_lafft_features(all_packets, cfg.flow_pkt_limit)
+                if len(flows_df) > 0:
+                    flows_df.to_csv(tables_dir / f'{label}_lafft_flows.csv', index=False)
+            except Exception as e:
+                print(f'[yellow]LaFFT features failed: {e}[/yellow]')
+            
             # Generate dashboard
-            _generate_pcap_index(label, plot_files, pcap_dir)
+            _generate_pcap_index(label, plot_files, pcap_dir, auto_refresh=5, flows_link=cfg.enable_flow_analysis)
+
+            if flow_tracker and flows_dir:
+                flow_names = flow_tracker.get_flow_names()
+                flow_grid_data = []
+                flow_spectrograms = []
+                current_time = time.time()
+                window_start_time = current_time - spectrogram_duration_sec if spectrogram_duration_sec > 0 else 0
+
+                for flow_name in flow_names:
+                    if spectrogram_duration_sec > 0:
+                        flow_packets = flow_tracker.get_flow_packets_in_window(flow_name, window_start_time)
+                    else:
+                        flow_packets = flow_tracker.get_flow_packets(flow_name)
+
+                    flow_dir = flows_dir / flow_name
+                    flow_dir.mkdir(parents=True, exist_ok=True)
+
+                    flow_plot_files = []
+
+                    if spectrogram_duration_sec > 0:
+                        window_start, flow_ts_df = _build_flow_time_series(
+                            flow_packets, cfg.bin_ms, spectrogram_duration_sec, current_time
+                        )
+                    else:
+                        flow_ts_df = build_time_series(flow_packets, cfg.bin_ms) if flow_packets else pd.DataFrame(columns=['bin_idx', 'time_s', 'packet_count', 'byte_count'])
+                        window_start = None
+
+                    if flow_ts_df.empty and spectrogram_duration_sec > 0:
+                        window_bins = int(spectrogram_duration_sec * 1000 / cfg.bin_ms)
+                        empty_bins = []
+                        for i in range(window_bins):
+                            rel_time = i * (cfg.bin_ms / 1000.0)
+                            empty_bins.append({
+                                'bin_idx': i,
+                                'time_s': rel_time,
+                                'packet_count': 0,
+                                'byte_count': 0
+                            })
+                        flow_ts_df = pd.DataFrame(empty_bins)
+                        window_start = window_start_time
+
+                    flow_ts_df.to_csv(tables_dir / f'flow_{flow_name}_time_series.csv', index=False)
+
+                    for metric in ['packet_count', 'byte_count']:
+                        arr = flow_ts_df[metric].to_numpy(dtype=float)
+
+                        x = arr - arr.mean()
+                        fft = np.fft.rfft(x)
+                        freqs = np.fft.rfftfreq(len(x), d=sample_period)
+                        mag = np.abs(fft)
+
+                        spec_df = pd.DataFrame({'freq_hz': freqs, 'magnitude': mag, 'metric': metric})
+                        spec_df_plot = spec_df[spec_df['freq_hz'] > 0]
+
+                        spec_df.to_csv(tables_dir / f'flow_{flow_name}_{metric}_spectrum.csv', index=False)
+
+                        fft_path = flow_dir / f'{metric}_fft.html'
+                        plot_fft_spectrum(spec_df_plot, flow_name, fft_path)
+                        flow_plot_files.append((f'{metric.upper()} FFT', fft_path))
+
+                        f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
+                        if z.size:
+                            if use_global:
+                                flow_spectrograms.append((flow_name, metric, f.copy(), t.copy(), z.copy(), window_start))
+                            else:
+                                if use_linear:
+                                    z_norm, is_normalized = _normalize_spectrogram_linear(z, None)
+                                    spec_path = flow_dir / f'{metric}_spectrogram.html'
+                                    plot_spectrogram(f, t, z_norm, f'{flow_name} {metric}', spec_path, normalized=is_normalized, window_start=window_start, capture_start=capture_start)
+                                else:
+                                    bounds = (float(z.min()), float(z.max()))
+                                    z_clipped = _clip_spectrogram_db(z, bounds)
+                                    spec_path = flow_dir / f'{metric}_spectrogram.html'
+                                    plot_spectrogram(f, t, z_clipped, f'{flow_name} {metric}', spec_path, db_scale=True, window_start=window_start, capture_start=capture_start)
+                                flow_plot_files.append((f'{metric.upper()} Spectrogram', spec_path))
+                                if metric == 'packet_count':
+                                    flow_grid_data.append((flow_name, spec_path))
+
+                    ts_path = flow_dir / 'time_series.html'
+                    plot_time_series(flow_ts_df, flow_name, ts_path, window_start=window_start, capture_start=capture_start)
+                    flow_plot_files.append(('Time Series', ts_path))
+
+                    _generate_flow_index(flow_name, flow_plot_files, flow_dir)
+
+                if use_global and flow_spectrograms:
+                    all_vals = np.concatenate([z.ravel() for _, _, _, _, z, _ in flow_spectrograms if z.size])
+                    if all_vals.size > 0:
+                        global_min = float(all_vals.min())
+                        global_max = float(all_vals.max())
+                        global_bounds = (global_min, global_max)
+
+                        for flow_name, metric, f, t, z, flow_window_start in flow_spectrograms:
+                            flow_dir = flows_dir / flow_name
+                            if use_linear:
+                                z_norm, _ = _normalize_spectrogram_linear(z.copy(), global_bounds)
+                                spec_path = flow_dir / f'{metric}_spectrogram.html'
+                                plot_spectrogram(f, t, z_norm, f'{flow_name} {metric}', spec_path, normalized=True, window_start=flow_window_start, capture_start=capture_start)
+                            else:
+                                z_clipped = _clip_spectrogram_db(z.copy(), global_bounds)
+                                spec_path = flow_dir / f'{metric}_spectrogram.html'
+                                plot_spectrogram(f, t, z_clipped, f'{flow_name} {metric}', spec_path, db_scale=True, window_start=flow_window_start, capture_start=capture_start)
+                            if metric == 'packet_count':
+                                flow_grid_data.append((flow_name, spec_path))
+
+                current_time = time.time()
+                flow_times = flow_tracker.get_flows_with_last_times()
+                _generate_flows_overview(flow_grid_data, flow_times, flows_dir, current_time, spectrogram_duration_sec)
 
             print(f'Update {update_count}: processed {len(all_packets)} packets')
 
@@ -540,6 +928,9 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
         'label': label,
         'output_dir': str(cfg.output_dir),
     }
+    if cfg.enable_flow_analysis and flow_tracker:
+        summary['flows_tracked'] = len(flow_tracker.get_flow_names())
+        summary['flows'] = flow_tracker.get_flow_names()
     with open(cfg.output_dir / 'summary.json', 'w', encoding='utf-8') as fh:
         json.dump(summary, fh, indent=2)
     return summary

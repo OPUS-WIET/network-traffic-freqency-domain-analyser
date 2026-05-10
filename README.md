@@ -123,7 +123,7 @@ teams-freq analyze \
 
 ## Live Capture
 
-You can also analyze live network traffic from an interface with **enhanced features**:
+You can also analyze live network traffic from an interface with **enhanced features** and **full parameter support**:
 
 ### Basic Usage
 ```bash
@@ -132,26 +132,43 @@ sudo-teams-freq live --interface eth0 --output-dir ./results
 ```
 
 ### Enhanced Live Mode (NEW!)
-The live mode now includes **all the same outputs as batch processing**:
+The live mode now includes **all the same outputs and parameters as batch processing**:
 
 - ✅ **Time series plots** - Packet and byte counts over time
 - ✅ **FFT spectrum plots** - Frequency domain analysis
 - ✅ **STFT spectrograms** - Time-frequency visualization
+- ✅ **Wavelet features** - DWT-based summaries (when enabled)
+- ✅ **Flow-level LaFFT** - Flow fingerprinting (when enabled)
 - ✅ **Complete dashboard** - Unified HTML dashboard
 - ✅ **CSV data tables** - All raw data exported
+- ✅ **Full parameter support** - All batch mode parameters available
 
 ### Fixed-Duration Spectrograms (NEW!)
 Use `--spectrogram-duration-sec` to maintain constant X-axis length:
 
 ```bash
-# Live capture with 120-second fixed window
+# Live capture with 120-second rolling window
 sudo-teams-freq live \
   --interface eth0 \
   --spectrogram-duration-sec 120 \
   --output-dir ./results
 ```
 
-This pre-fills the window with **zero values** until real packets arrive, ensuring the spectrogram starts at full duration immediately.
+**Rolling Window Behavior:**
+- **At start (t=0)**: Shows time range from **-120s to 0s** (all blank)
+- **As time progresses**: Window slides forward, always showing most recent 120 seconds
+- **At t=60s**: Shows **-60s to 60s** (first half blank, second half with real data)
+- **At t=120s**: Shows **0s to 120s** (fully filled with real data)
+- **At t=240s**: Shows **120s to 240s** (oldest data scrolls out)
+
+**Key Features:**
+- **True rolling window** - always shows the most recent data
+- **Real elapsed time** - X-axis shows actual time elapsed since capture start
+- **Zero-filled beginning** - starts with blank data at negative times
+- **Real data fills from left** - packets appear and move right as time advances
+- **Consistent size** - spectrogram maintains same dimensions
+- **Clear time labeling** - shows actual elapsed time ranges in plot titles
+- **Full parameter parity** - all batch mode features now available in live mode
 
 ### All Live Parameters
 ```bash
@@ -161,8 +178,13 @@ sudo-teams-freq live \
   --output-dir ./results \
   --update-interval 2 \
   --spectrogram-duration-sec 60 \
+  --bin-ms 20 \
+  --flow-pkt-limit 64 \
   --stft-window 512 \
   --stft-overlap-ratio 0.75 \
+  --wavelet db1 \
+  --wavelet-level 2 \
+  --top-n-freq 32 \
   --spec-scale-mode linear
 ```
 
@@ -171,14 +193,16 @@ sudo-teams-freq live \
 - `--spectrogram-duration-sec`: X-axis duration in seconds (default: 300)
 - `--capture-rotation-sec`: PCAP rotation interval (default: 60)
 - `--live-label`: Output label prefix (default: "live")
-- All other parameters match batch mode
+- `--enable-flow-analysis`: Enable per-flow analysis (default: true)
+- `--max-flows-tracked`: Maximum number of flows to track (default: 32)
+- **All other parameters match batch mode** (bin-ms, flow-pkt-limit, stft-window, etc.)
 
 ### Convenient Scripts
 Three scripts are provided for easy use:
 
 1. **`run_live_flex.sh`** - Continuous capture (Ctrl+C to stop)
    ```bash
-   # Run with sudo-teams-freq
+   # Run with sudo-teams-frezz
    sudo ./run_live_flex.sh [duration] [interface] [cli-args...]
    ```
 
@@ -194,9 +218,44 @@ Three scripts are provided for easy use:
    sudo-teams-freq live [args...]
    ```
 
+### Per-Flow Analysis (NEW!)
+Live mode now includes per-flow analysis that divides traffic into separate flows based on 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol):
+
+```bash
+# Enable per-flow analysis (enabled by default)
+sudo-teams-freq live --interface eth0 --enable-flow-analysis --max-flows-tracked 32
+```
+
+**Features:**
+- **Flow Grid View**: 5-column grid showing packet spectrograms for each active flow
+- **Flow Detail Pages**: Individual pages with packet/byte time series, FFT, and spectrogram
+- **Auto-Refresh**: Both grid and detail pages refresh every 5 seconds
+- **Stale Flow Removal**: Flows disappear from the grid after no packets for `spectrogram-duration-sec` seconds (their detail pages remain accessible)
+
+**Output Structure:**
+```
+results/figures/live/
+├── index.html              # Main aggregate dashboard + link to flows
+├── flows.html              # 5-column grid with all active flow spectrograms
+├── time_series.html        # Aggregate time series
+├── packet_fft.html         # Aggregate FFT
+├── packet_spectrogram.html # Aggregate spectrogram
+└── flows/
+    ├── 192.168.1.5_443_10.0.0.1_80_TCP/
+    │   ├── index.html      # Flow detail page
+    │   ├── time_series.html
+    │   ├── packet_fft.html
+    │   └── packet_spectrogram.html
+    └── ...
+```
+
+**Flow Naming**: Flows are named as `srcip_srcport_dstip_dstport_prot` (e.g., `192.168.1.5_443_10.0.0.1_80_TCP`)
+
+**LRU Eviction**: When more than `--max-flows-tracked` flows are active, the oldest (least recently used) flow is removed from tracking.
+
 List available interfaces:
 ```bash
-teams-freq live --help
+sudo-teams-freq live --help
 ```
 
 ## Output

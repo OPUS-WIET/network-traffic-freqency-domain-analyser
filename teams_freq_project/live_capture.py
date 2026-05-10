@@ -5,12 +5,29 @@ import socket
 import threading
 import time
 from pathlib import Path
-from typing import Iterable, List, Tuple, Optional
+from typing import Iterable, List, Tuple, Optional, Dict
+from collections import OrderedDict
 from scapy.all import AsyncSniffer, Packet, IP, TCP, UDP
 from scapy.layers.inet6 import IPv6
 
 PacketTuple = Tuple[float, int, str, int, str, int, str]
 """Tuple of (timestamp_sec, length, src_ip, src_port, dst_ip, dst_port, protocol)."""
+
+FlowKey = Tuple[str, int, str, int, str]
+"""Tuple of (src_ip, src_port, dst_ip, dst_port, protocol)."""
+
+
+def format_flow_name(flow_key: FlowKey) -> str:
+    """Format flow key into directory-friendly name.
+
+    Args:
+        flow_key: Tuple of (src_ip, src_port, dst_ip, dst_port, protocol).
+
+    Returns:
+        String in format: srcip_srcport_dstip_dstport_prot
+    """
+    src_ip, src_port, dst_ip, dst_port, proto = flow_key
+    return f"{src_ip}_{src_port}_{dst_ip}_{dst_port}_{proto}"
 
 
 def _inet_to_str(addr: bytes) -> str:
@@ -269,3 +286,151 @@ def start_live_capture(
         label=label,
     )
     return capture.start()
+
+
+class FlowTracker:
+    """Track network flows with LRU eviction.
+
+    Maintains per-flow packet history with sliding window and
+    oldest-flow eviction when max capacity is reached.
+    """
+
+    def __init__(self, max_flows: int = 32):
+        """Initialize flow tracker.
+
+        Args:
+            max_flows: Maximum number of active flows to track.
+        """
+        self.max_flows = max_flows
+        self._flows: OrderedDict[FlowKey, List[PacketTuple]] = OrderedDict()
+        self._flow_last_time: Dict[FlowKey, float] = {}
+
+    def add_packets(self, packets: List[PacketTuple]) -> None:
+        """Add packets to flows, creating new flows or updating existing.
+
+        Args:
+            packets: List of PacketTuple objects.
+        """
+        from .pcap_reader import canonical_flow_key
+
+        for pkt in packets:
+            ts, length, src, sport, dst, dport, proto = pkt
+            if proto == "OTHER":
+                continue
+
+            key = canonical_flow_key(src, sport, dst, dport, proto)
+
+            if key in self._flows:
+                self._flows[key].append(pkt)
+                self._move_to_end(key)
+            else:
+                if len(self._flows) >= self.max_flows:
+                    self._evict_oldest()
+                self._flows[key] = [pkt]
+
+            self._flow_last_time[key] = ts
+
+    def _move_to_end(self, key: FlowKey) -> None:
+        """Move flow to end (most recently used).
+
+        Args:
+            key: Flow key to move.
+        """
+        self._flows.move_to_end(key)
+
+    def _evict_oldest(self) -> None:
+        """Evict the oldest (least recently used) flow."""
+        if self._flows:
+            oldest_key = next(iter(self._flows))
+            del self._flows[oldest_key]
+            if oldest_key in self._flow_last_time:
+                del self._flow_last_time[oldest_key]
+
+    def get_flow_names(self) -> List[str]:
+        """Get list of all flow names (including stopped flows).
+
+        Returns:
+            List of formatted flow names.
+        """
+        return [format_flow_name(key) for key in self._flows.keys()]
+
+    def get_flow_packets(self, flow_name: str) -> List[PacketTuple]:
+        """Get packets for a specific flow.
+
+        Args:
+            flow_name: Formatted flow name.
+
+        Returns:
+            List of PacketTuple objects for the flow.
+        """
+        for key in self._flows.keys():
+            if format_flow_name(key) == flow_name:
+                return self._flows[key]
+        return []
+
+    def get_all_flow_keys(self) -> List[FlowKey]:
+        """Get all flow keys.
+
+        Returns:
+            List of FlowKey tuples.
+        """
+        return list(self._flows.keys())
+
+    def get_last_packet_time(self, flow_key: FlowKey) -> float:
+        """Get last packet timestamp for a flow.
+
+        Args:
+            flow_key: Flow key.
+
+        Returns:
+            Last packet timestamp or 0.0 if no packets.
+        """
+        return self._flow_last_time.get(flow_key, 0.0)
+
+    def get_flows_with_last_times(self) -> List[Tuple[str, float]]:
+        """Get list of all flows with their last packet timestamps.
+
+        Returns:
+            List of (flow_name, last_packet_time) tuples.
+        """
+        result = []
+        for key in self._flows.keys():
+            flow_name = format_flow_name(key)
+            last_time = self._flow_last_time.get(key, 0.0)
+            result.append((flow_name, last_time))
+        return result
+
+    def clear_flow_data(self, flow_key: FlowKey) -> None:
+        """Clear packet data from a flow but keep the flow entry.
+
+        Used to prepare for zero-filled time series.
+
+        Args:
+            flow_key: Flow key to clear.
+        """
+        if flow_key in self._flows:
+            self._flows[flow_key] = []
+
+    def get_flow_packets_in_window(self, flow_name: str, window_start: float) -> List[PacketTuple]:
+        """Get packets for a flow that are within the sliding window.
+
+        Args:
+            flow_name: Formatted flow name.
+            window_start: Start of window (oldest packet to include).
+
+        Returns:
+            List of PacketTuple objects within the window.
+        """
+        for key in self._flows.keys():
+            if format_flow_name(key) == flow_name:
+                return [pkt for pkt in self._flows[key] if pkt[0] >= window_start]
+        return []
+
+    def prune_old_packets(self, window_start: float) -> None:
+        """Remove packets older than window_start from all flows.
+
+        Args:
+            window_start: Start of window (packets older than this are removed).
+        """
+        for key in list(self._flows.keys()):
+            self._flows[key] = [pkt for pkt in self._flows[key] if pkt[0] >= window_start]
