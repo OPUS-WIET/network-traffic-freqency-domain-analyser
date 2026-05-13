@@ -343,7 +343,7 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
         ts_df = build_time_series(packets, cfg.bin_ms)
         ts_df.to_csv(tables_dir / f'{label}_time_series.csv', index=False)
         ts_path = pcap_dir / 'time_series.html'
-        plot_time_series(ts_df, label, ts_path)
+        plot_time_series(ts_df, label, ts_path, 'Counts per analysis bin; use this to spot steady plateaus, bursts, and user-driven spikes.')
         plot_files.append(('Time Series', ts_path))
 
         sample_period = cfg.bin_ms / 1000.0
@@ -367,7 +367,7 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
             if metric == 'packet_count':
                 avg_spectra[label] = mag[: min(len(mag), 256)]
             fft_path = pcap_dir / f'{metric}_fft.html'
-            plot_fft_spectrum(spec_df_plot, label, fft_path)
+            plot_fft_spectrum(spec_df_plot, label, fft_path, 'Low frequencies represent slow traffic variation; peaks suggest periodic packetization or burst cycles.')
             plot_files.append((f'{metric.upper()} FFT', fft_path))
 
             f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
@@ -378,12 +378,12 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
                     if use_linear:
                         z_norm, is_normalized = _normalize_spectrogram_linear(z, None)
                         spec_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', spec_path, normalized=is_normalized)
+                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', spec_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', normalized=is_normalized)
                     else:
                         bounds = (float(z.min()), float(z.max()))
                         z_clipped = _clip_spectrogram_db(z, bounds)
                         spec_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, db_scale=True)
+                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', db_scale=True)
                     plot_files.append((f'{metric.upper()} Spectrogram', spec_path))
 
         lafft_df = flow_lafft_features(packets, cfg.flow_pkt_limit)
@@ -424,11 +424,11 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
                     if use_linear:
                         z_norm, is_normalized = _normalize_spectrogram_linear(z.copy(), global_bounds)
                         f_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', f_path, normalized=is_normalized)
+                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', f_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', normalized=is_normalized)
                     else:
                         z_clipped = _clip_spectrogram_db(z.copy(), global_bounds)
                         f_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', f_path, db_scale=True)
+                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', f_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', db_scale=True)
                     plot_files.append((f'{metric.upper()} Spectrogram', f_path))
 
             _generate_pcap_index(label, plot_files, pcap_dir)
@@ -450,7 +450,7 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
         sim_df = pd.DataFrame(sim, index=labels, columns=labels)
         sim_df.to_csv(tables_dir / 'spectrum_similarity.csv')
         sim_path = figures_dir / 'spectrum_similarity.html'
-        plot_similarity_heatmap(sim_df, sim_path)
+        plot_similarity_heatmap(sim_df, sim_path, 'Cosine similarity close to 1 means two captures have very similar average spectra.')
         global_plots.append(('Spectrum Similarity', sim_path))
     else:
         sim_df = pd.DataFrame()
@@ -473,7 +473,7 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
             importances = pd.DataFrame({'feature': feature_cols, 'importance': clf.feature_importances_}).sort_values('importance', ascending=False).head(20)
             importances.to_csv(tables_dir / 'feature_importance.csv', index=False)
             imp_path = figures_dir / 'feature_importance.html'
-            plot_feature_importance(importances, imp_path)
+            plot_feature_importance(importances, imp_path, 'Early low-frequency LaFFT bins often dominate when traffic classes differ by coarse burst structure.')
             global_plots.append(('Feature Importance', imp_path))
             if len(flows) >= 20:
                 sample = flows.sample(min(500, len(flows)), random_state=cfg.random_state)
@@ -482,7 +482,7 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
                 tsne_df = pd.DataFrame({'x': emb[:,0], 'y': emb[:,1], 'label': sample['label'].values, 'pcap': sample['pcap'].values})
                 tsne_df.to_csv(tables_dir / 'tsne_projection.csv', index=False)
                 tsne_path = figures_dir / 'tsne_projection.html'
-                plot_tsne(tsne_df, tsne_path)
+                plot_tsne(tsne_df, tsne_path, 'Separated clusters indicate that flow-level frequency fingerprints differ across traffic modes.')
                 global_plots.append(('t-SNE Projection', tsne_path))
             model_summary = {
                 'classes': sorted(y.unique().tolist()),
@@ -766,7 +766,7 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
 
                 # Save FFT plot
                 fft_path = pcap_dir / f'{metric}_fft.html'
-                plot_fft_spectrum(spec_df_plot, label, fft_path)
+                plot_fft_spectrum(spec_df_plot, label, fft_path, 'Low frequencies represent slow traffic variation; peaks suggest periodic packetization or burst cycles.')
                 plot_files.append((f'{metric.upper()} FFT', fft_path))
                 
                 # Generate STFT spectrogram
@@ -775,17 +775,17 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                     if use_linear:
                         z_norm, is_normalized = _normalize_spectrogram_linear(z, None)
                         spec_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', spec_path, normalized=is_normalized, window_start=display_window_start, capture_start=capture_start)
+                        plot_spectrogram(f, t, z_norm, f'{label} {metric}', spec_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', normalized=is_normalized, window_start=display_window_start, capture_start=capture_start)
                     else:
                         bounds = (float(z.min()), float(z.max()))
                         z_clipped = _clip_spectrogram_db(z, bounds)
                         spec_path = pcap_dir / f'{metric}_spectrogram.html'
-                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, db_scale=True, window_start=display_window_start, capture_start=capture_start)
+                        plot_spectrogram(f, t, z_clipped, f'{label} {metric}', spec_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', db_scale=True, window_start=display_window_start, capture_start=capture_start)
                     plot_files.append((f'{metric.upper()} Spectrogram', spec_path))
 
             # Generate time series plot
             ts_path = pcap_dir / 'time_series.html'
-            plot_time_series(ts_df, label, ts_path, window_start=display_window_start, capture_start=capture_start)
+            plot_time_series(ts_df, label, ts_path, 'Counts per analysis bin; use this to spot steady plateaus, bursts, and user-driven spikes.', window_start=display_window_start, capture_start=capture_start)
             plot_files.append(('Time Series', ts_path))
             
             # Generate wavelet features (if we have enough data)
@@ -865,7 +865,7 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                         spec_df.to_csv(tables_dir / f'flow_{flow_name}_{metric}_spectrum.csv', index=False)
 
                         fft_path = flow_dir / f'{metric}_fft.html'
-                        plot_fft_spectrum(spec_df_plot, flow_name, fft_path)
+                        plot_fft_spectrum(spec_df_plot, flow_name, fft_path, 'Low frequencies represent slow traffic variation; peaks suggest periodic packetization or burst cycles.')
                         flow_plot_files.append((f'{metric.upper()} FFT', fft_path))
 
                         f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
@@ -876,18 +876,18 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                                 if use_linear:
                                     z_norm, is_normalized = _normalize_spectrogram_linear(z, None)
                                     spec_path = flow_dir / f'{metric}_spectrogram.html'
-                                    plot_spectrogram(f, t, z_norm, f'{flow_name} {metric}', spec_path, normalized=is_normalized, window_start=window_start, capture_start=capture_start)
+                                    plot_spectrogram(f, t, z_norm, f'{flow_name} {metric}', spec_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', normalized=is_normalized, window_start=window_start, capture_start=capture_start)
                                 else:
                                     bounds = (float(z.min()), float(z.max()))
                                     z_clipped = _clip_spectrogram_db(z, bounds)
                                     spec_path = flow_dir / f'{metric}_spectrogram.html'
-                                    plot_spectrogram(f, t, z_clipped, f'{flow_name} {metric}', spec_path, db_scale=True, window_start=window_start, capture_start=capture_start)
+                                    plot_spectrogram(f, t, z_clipped, f'{flow_name} {metric}', spec_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', db_scale=True, window_start=window_start, capture_start=capture_start)
                                 flow_plot_files.append((f'{metric.upper()} Spectrogram', spec_path))
                                 if metric == 'packet_count':
                                     flow_grid_data.append((flow_name, spec_path))
 
                     ts_path = flow_dir / 'time_series.html'
-                    plot_time_series(flow_ts_df, flow_name, ts_path, window_start=window_start, capture_start=capture_start)
+                    plot_time_series(flow_ts_df, flow_name, ts_path, 'Counts per analysis bin; use this to spot steady plateaus, bursts, and user-driven spikes.', window_start=window_start, capture_start=capture_start)
                     flow_plot_files.append(('Time Series', ts_path))
 
                     _generate_flow_index(flow_name, flow_plot_files, flow_dir)
@@ -904,11 +904,11 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                             if use_linear:
                                 z_norm, _ = _normalize_spectrogram_linear(z.copy(), global_bounds)
                                 spec_path = flow_dir / f'{metric}_spectrogram.html'
-                                plot_spectrogram(f, t, z_norm, f'{flow_name} {metric}', spec_path, normalized=True, window_start=flow_window_start, capture_start=capture_start)
+                                plot_spectrogram(f, t, z_norm, f'{flow_name} {metric}', spec_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', normalized=True, window_start=flow_window_start, capture_start=capture_start)
                             else:
                                 z_clipped = _clip_spectrogram_db(z.copy(), global_bounds)
                                 spec_path = flow_dir / f'{metric}_spectrogram.html'
-                                plot_spectrogram(f, t, z_clipped, f'{flow_name} {metric}', spec_path, db_scale=True, window_start=flow_window_start, capture_start=capture_start)
+                                plot_spectrogram(f, t, z_clipped, f'{flow_name} {metric}', spec_path, 'Horizontal bands suggest periodic behavior; vertical streaks indicate short bursts or user actions.', db_scale=True, window_start=flow_window_start, capture_start=capture_start)
                             if metric == 'packet_count':
                                 flow_grid_data.append((flow_name, spec_path))
 
