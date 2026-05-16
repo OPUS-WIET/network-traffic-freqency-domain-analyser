@@ -22,7 +22,7 @@ Live mode now generates all the same outputs as batch processing:
   - All synchronized and timestamped
 
 ### 2. Fixed-Duration Spectrograms
-### Fixed-Duration Spectrograms
+
 The `--spectrogram-duration-sec` parameter maintains a constant X-axis length:
 
 ```bash
@@ -43,53 +43,37 @@ teams-freq live --interface eth0 --spectrogram-duration-sec 120
 - **Consistent size** - maintains same dimensions throughout
 - **Clear time labeling** - shows actual elapsed time ranges
 
-### 3. Convenient Scripts
 
-Three scripts are provided for easy use:
-
-1. **Continuous Capture**
-   ```bash
-   sudo ./run_live_flex.sh [duration] [interface] [args...]
-   ```
-
-2. **Timed Capture**
-   ```bash
-   sudo ./run_live_timeout_flex.sh [duration] [interface] [args...]
-   ```
-
-3. **Direct CLI**
-   ```bash
-   sudo-teams-freq live [args...]
-   ```
 
 ## Usage Examples
 
 ### Basic Live Monitoring
 ```bash
-sudo ./run_live_flex.sh 300 eno1
+sudo teams-freq live --interface eth0 --output-dir ./results
 ```
-- 5 minutes of monitoring
+- Continuous monitoring until Ctrl+C
 - Default 300-second window
 - All visualizations and data tables
 
 ### Fixed-Duration with Custom Settings
 ```bash
-sudo ./run_live_flex.sh 600 eth0 \
+sudo teams-freq live --interface eth0 \
+  --output-dir ./results \
   --spectrogram-duration-sec 120 \
   --update-interval 10 \
   --stft-window 512
 ```
-- 10 minutes of capture
 - 2-minute sliding window
 - Updates every 10 seconds
 - High-resolution STFT
 
 ### Zero-Filled Warm-Up
 ```bash
-sudo ./run_live_timeout_flex.sh 120 wlan0 \
+sudo teams-freq live --interface wlan0 \
+  --output-dir ./results \
   --spectrogram-duration-sec 60
 ```
-- 2 minutes of capture with 60-second rolling window
+- 60-second rolling window
 - **At start**: Shows **-60s to 0s** (all blank)
 - **At t=30s**: Shows **-30s to 30s** (half blank, half real data)
 - **At t=60s**: Shows **0s to 60s** (fully filled)
@@ -127,14 +111,14 @@ The enhanced live mode integrates seamlessly:
 
 ### Migration
 
-Existing scripts continue to work. To use new features:
+To use enhanced features, simply pass the new parameters:
 
 ```bash
-# Old way (still works)
-sudo-teams-freq live --interface eth0
+# Basic usage
+sudo teams-freq live --interface eth0
 
-# New way with enhancements
-sudo-teams-freq live --interface eth0 --spectrogram-duration-sec 120
+# With enhancements
+sudo teams-freq live --interface eth0 --spectrogram-duration-sec 120
 ```
 
 ## Best Practices

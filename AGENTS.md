@@ -135,11 +135,6 @@ teams-freq live --interface eth0
 teams-freq live --interface eth0 --spectrogram-duration-sec 120
 ```
 
-### Scripts
-- `run_live_flex.sh` - Continuous capture
-- `run_live_timeout_flex.sh` - Auto-stop after duration
-- Both support all CLI arguments
-
 ## NEW: Zero-Filled Warm-Up
 
 When packets start after the window begins:
@@ -150,10 +145,9 @@ When packets start after the window begins:
 
 ## Agent Workflow for Live Mode
 
-1. Use `run_live_flex.sh` for continuous monitoring
-2. Use `run_live_timeout_flex.sh` for timed captures
-3. All outputs match batch processing format
-4. Fixed-duration ensures stable visualizations
+1. Use direct CLI with `sudo teams-freq live [args...]` for all live capture tasks
+2. All outputs match batch processing format
+3. Fixed-duration ensures stable visualizations
 
 ## Per-Flow Live Analysis
 

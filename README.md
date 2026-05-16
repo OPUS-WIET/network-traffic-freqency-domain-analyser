@@ -230,26 +230,34 @@ sudo-teams-freq live \
 - `--filter-stopband-atten-db`: Stopband attenuation in dB (for Chebyshev II, Elliptic)
 - **All other parameters match batch mode** (bin-ms, flow-pkt-limit, stft-window, etc.)
 
-### Convenient Scripts
-Three scripts are provided for easy use:
+### Direct CLI Usage
 
-1. **`run_live_flex.sh`** - Continuous capture (Ctrl+C to stop)
-   ```bash
-   # Run with sudo-teams-frezz
-   sudo ./run_live_flex.sh [duration] [interface] [cli-args...]
-   ```
+Use the `sudo-teams-freq` alias for full control:
 
-2. **`run_live_timeout_flex.sh`** - Auto-stop after duration
-   ```bash
-   # Run with sudo-teams-freq
-   sudo ./run_live_timeout_flex.sh [duration] [interface] [cli-args...]
-   ```
+```bash
+# Basic live capture
+sudo-teams-freq live --interface eth0 --output-dir ./results
 
-3. **Direct CLI** - Full control
-   ```bash
-   # Use the sudo-teams-freq alias
-   sudo-teams-freq live [args...]
-   ```
+# With 2-minute fixed window
+sudo-teams-freq live --interface eth0 --spectrogram-duration-sec 120 --output-dir ./results
+
+# All parameters
+sudo-teams-freq live --interface eth0 \
+  --output-dir ./results \
+  --update-interval 5 \
+  --spectrogram-duration-sec 120 \
+  --capture-rotation-sec 60 \
+  --bin-ms 20 \
+  --flow-pkt-limit 64 \
+  --stft-window 256 \
+  --stft-overlap-ratio 0.75 \
+  --wavelet db1 \
+  --wavelet-level 2 \
+  --top-n-freq 32 \
+  --spec-scale-mode linear \
+  --enable-flow-analysis \
+  --max-flows-tracked 32
+```
 
 ### Per-Flow Analysis (NEW!)
 Live mode now includes per-flow analysis that divides traffic into separate flows based on 5-tuple (src_ip, src_port, dst_ip, dst_port, protocol):
