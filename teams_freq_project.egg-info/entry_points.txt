@@ -1,2 +1,0 @@
-[console_scripts]
-teams-freq = teams_freq_project.cli:app

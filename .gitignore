@@ -3,3 +3,4 @@ pcaps
 .venv
 __pycache__
 teams_freq_project/__pycache__
+*.egg-info
