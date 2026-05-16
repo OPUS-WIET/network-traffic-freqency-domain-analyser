@@ -22,7 +22,8 @@ dependencies = [
   "tqdm>=4.66",
   "joblib>=1.4",
   "dpkt>=1.9.8",
-  "scapy>=2.6"
+  "scapy>=2.6",
+  "pyyaml>=6.0"
 ]
 
 [project.scripts]

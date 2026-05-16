@@ -134,6 +134,94 @@ teams-freq analyze \
   --filter-cutoff-low 10.0
 ```
 
+## Configuration File (YAML)
+
+You can also load configuration from a YAML file instead of specifying all options on the command line:
+
+```bash
+teams-freq analyze --load config.yaml
+```
+
+### Config File Structure
+
+**For analyze mode:**
+```yaml
+version: "1.0"
+mode: "analyze"           # Required: must be "analyze" or "live"
+input_dir: "./pcaps"      # Required for analyze mode
+output_dir: "./results"
+bin_ms: 20
+flow_pkt_limit: 64
+stft_window: 256
+stft_overlap_ratio: 0.75
+wavelet: "db1"
+wavelet_level: 2
+top_n_freq: 32
+start_sec: 0.0
+end_sec: 0.0
+spec_norm_mode: "per-pcap"
+spec_scale_mode: "linear"
+filter_enable: false
+filter_type: "butterworth"
+filter_mode: "lowpass"
+filter_order: 4
+filter_cutoff_low: 0.0
+filter_cutoff_high: 0.0
+filter_passband_ripple_db: 1.0
+filter_stopband_atten_db: 40.0
+```
+
+**For live mode:**
+```yaml
+version: "1.0"
+mode: "live"              # Required: must be "analyze" or "live"
+interface: "eth0"         # Required for live mode
+output_dir: "./results"
+bin_ms: 20
+flow_pkt_limit: 64
+stft_window: 256
+stft_overlap_ratio: 0.75
+wavelet: "db1"
+wavelet_level: 2
+top_n_freq: 32
+spec_norm_mode: "per-pcap"
+spec_scale_mode: "linear"
+update_interval: 5
+capture_rotation_sec: 60
+live_label: "live"
+spectrogram_duration_sec: 300
+enable_flow_analysis: true
+max_flows_tracked: 32
+filter_enable: false
+filter_type: "butterworth"
+filter_mode: "lowpass"
+filter_order: 4
+filter_cutoff_low: 0.0
+filter_cutoff_high: 0.0
+filter_passband_ripple_db: 1.0
+filter_stopband_atten_db: 40.0
+```
+
+### Mode Validation
+
+The config file must have `mode` set to match the command you use:
+- Use analyze configs with `teams-freq analyze --load config.yaml`
+- Use live configs with `sudo teams-freq live --load config.yaml`
+
+If you try to use an analyze config with the live command (or vice versa), you'll get an error:
+```
+Error: Config file is for 'analyze' mode. Use with 'teams-freq analyze' command.
+```
+
+### CLI Override
+
+You can still override specific values from the config file using CLI arguments:
+```bash
+teams-freq analyze --load config.yaml --bin-ms 10
+```
+
+This will use the config from `config.yaml` but override `bin-ms` to 10.
+
 ## Live Capture
 
 You can also analyze live network traffic from an interface with **enhanced features** and **full parameter support**:

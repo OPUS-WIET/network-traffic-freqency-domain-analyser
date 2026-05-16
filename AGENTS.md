@@ -31,6 +31,38 @@ teams-freq analyze \
   --filter-cutoff-low 10.0
 ```
 
+With YAML config file:
+
+```bash
+teams-freq analyze --load config.yaml
+sudo teams-freq live --load config.yaml
+```
+
+**Config file structure (analyze mode):**
+```yaml
+version: "1.0"
+mode: "analyze"
+input_dir: "./pcaps"
+output_dir: "./results"
+bin_ms: 20
+filter_enable: false
+# ... all other options
+```
+
+**Config file structure (live mode):**
+```yaml
+version: "1.0"
+mode: "live"
+interface: "eth0"
+output_dir: "./results"
+bin_ms: 20
+update_interval: 5
+spectrogram_duration_sec: 300
+# ... all other options
+```
+
+**Mode validation**: Using analyze config with live command (or vice versa) returns error. CLI args override config values.
+
 ## Constraints
 
 - Keep outputs as HTML + CSV only
