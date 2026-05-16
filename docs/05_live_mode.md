@@ -165,6 +165,39 @@ sudo-teams-freq live --interface eth0 --spectrogram-duration-sec 120
 - Clear time labeling shows actual window ranges
 - All plots update simultaneously with rolling window
 
+### Frequency Filtering in Live Mode
+
+Frequency filtering works identically in live mode and batch mode. The filter is applied to the time series before STFT on each update cycle.
+
+Example - lowpass filter to focus on lower frequencies:
+
+```bash
+teams-freq live --interface eth0 \
+  --filter-enable \
+  --filter-type butterworth \
+  --filter-mode lowpass \
+  --filter-order 4 \
+  --filter-cutoff-low 15.0
+```
+
+Example - bandpass to isolate a specific frequency range:
+
+```bash
+teams-freq live --interface eth0 \
+  --filter-enable \
+  --filter-type chebyshev1 \
+  --filter-mode bandpass \
+  --filter-order 4 \
+  --filter-cutoff-low 5.0 \
+  --filter-cutoff-high 20.0 \
+  --filter-passband-ripple-db 1.0
+```
+
+**Note:** Filtering adds computational overhead. If performance is an issue, consider:
+- Using simpler filter types (Butterworth, Bessel)
+- Using lower filter orders
+- Increasing update interval
+
 ## Troubleshooting
 
 ### No Packets Captured

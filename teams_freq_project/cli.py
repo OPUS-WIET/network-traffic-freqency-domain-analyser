@@ -28,6 +28,14 @@ def analyze(
     end_sec: float = typer.Option(0.0, help='Stop processing at N seconds (0=end of capture)'),
     spec_norm_mode: str = typer.Option("per-pcap", help='Normalization: per-pcap or global', case_sensitive=False),
     spec_scale_mode: str = typer.Option("linear", help='Scale: linear or log', case_sensitive=False),
+    filter_enable: bool = typer.Option(False, help='Enable frequency-domain filtering before STFT'),
+    filter_type: str = typer.Option("butterworth", help='Filter type: butterworth, chebyshev1, chebyshev2, bessel, elliptic'),
+    filter_mode: str = typer.Option("lowpass", help='Filter mode: lowpass, highpass, bandpass, bandstop'),
+    filter_order: int = typer.Option(4, help='Filter order'),
+    filter_cutoff_low: float = typer.Option(0.0, help='Low cutoff frequency in Hz (for highpass, bandpass, bandstop)'),
+    filter_cutoff_high: float = typer.Option(0.0, help='High cutoff frequency in Hz (for lowpass, bandpass, bandstop)'),
+    filter_passband_ripple_db: float = typer.Option(1.0, help='Passband ripple in dB (for Chebyshev I, Elliptic)'),
+    filter_stopband_atten_db: float = typer.Option(40.0, help='Stopband attenuation in dB (for Chebyshev II, Elliptic)'),
 ):
     """Analyze pcap files for frequency-domain features.
 
@@ -48,16 +56,26 @@ def analyze(
         end_sec: Stop processing at this timestamp.
         spec_norm_mode: Spectrogram normalization ("per-pcap" or "global").
         spec_scale_mode: Spectrogram scale ("linear" or "log").
-        spectrogram_duration_sec: Duration of spectrogram X-axis in seconds (rolling window).
-        live_label: Prefix for output filenames.
+        filter_enable: Enable frequency-domain filtering before STFT.
+        filter_type: Filter family (butterworth, chebyshev1, chebyshev2, bessel, elliptic).
+        filter_mode: Filter mode (lowpass, highpass, bandpass, bandstop).
+        filter_order: Filter order.
+        filter_cutoff_low: Low cutoff frequency in Hz.
+        filter_cutoff_high: High cutoff frequency in Hz.
+        filter_passband_ripple_db: Passband ripple in dB.
+        filter_stopband_atten_db: Stopband attenuation in dB.
 
     Returns:
-        Dictionary with live capture summary including packet counts.
+        Dictionary with analysis summary.
     """
     if spec_norm_mode not in ("per-pcap", "global"):
         raise typer.BadParameter("spec_norm_mode must be 'per-pcap' or 'global'")
     if spec_scale_mode not in ("linear", "log"):
         raise typer.BadParameter("spec_scale_mode must be 'linear' or 'log'")
+    if filter_type not in ("butterworth", "chebyshev1", "chebyshev2", "bessel", "elliptic"):
+        raise typer.BadParameter("filter_type must be butterworth, chebyshev1, chebyshev2, bessel, or elliptic")
+    if filter_mode not in ("lowpass", "highpass", "bandpass", "bandstop"):
+        raise typer.BadParameter("filter_mode must be lowpass, highpass, bandpass, or bandstop")
     cfg = AnalysisConfig(
         input_dir=input_dir,
         output_dir=output_dir,
@@ -72,6 +90,14 @@ def analyze(
         end_sec=end_sec,
         spec_norm_mode=spec_norm_mode,
         spec_scale_mode=spec_scale_mode,
+        filter_enable=filter_enable,
+        filter_type=filter_type,
+        filter_mode=filter_mode,
+        filter_order=filter_order,
+        filter_cutoff_low=filter_cutoff_low,
+        filter_cutoff_high=filter_cutoff_high,
+        filter_passband_ripple_db=filter_passband_ripple_db,
+        filter_stopband_atten_db=filter_stopband_atten_db,
     )
     summary = run_analysis(cfg)
     print('[bold green]Analysis complete[/bold green]')
@@ -105,6 +131,14 @@ def live(
     live_label: str = typer.Option("live", help='Label prefix for live capture output'),
     enable_flow_analysis: bool = typer.Option(True, help='Enable per-flow analysis in live mode'),
     max_flows_tracked: int = typer.Option(32, help='Maximum number of flows to track in live mode'),
+    filter_enable: bool = typer.Option(False, help='Enable frequency-domain filtering before STFT'),
+    filter_type: str = typer.Option("butterworth", help='Filter type: butterworth, chebyshev1, chebyshev2, bessel, elliptic'),
+    filter_mode: str = typer.Option("lowpass", help='Filter mode: lowpass, highpass, bandpass, bandstop'),
+    filter_order: int = typer.Option(4, help='Filter order'),
+    filter_cutoff_low: float = typer.Option(0.0, help='Low cutoff frequency in Hz (for highpass, bandpass, bandstop)'),
+    filter_cutoff_high: float = typer.Option(0.0, help='High cutoff frequency in Hz (for lowpass, bandpass, bandstop)'),
+    filter_passband_ripple_db: float = typer.Option(1.0, help='Passband ripple in dB (for Chebyshev I, Elliptic)'),
+    filter_stopband_atten_db: float = typer.Option(40.0, help='Stopband attenuation in dB (for Chebyshev II, Elliptic)'),
 ):
     """Capture live network traffic and display real-time spectrogram dashboard.
 
@@ -129,6 +163,14 @@ def live(
         live_label: Prefix for output filenames.
         enable_flow_analysis: Enable per-flow analysis in live mode.
         max_flows_tracked: Maximum number of flows to track in live mode.
+        filter_enable: Enable frequency-domain filtering before STFT.
+        filter_type: Filter family (butterworth, chebyshev1, chebyshev2, bessel, elliptic).
+        filter_mode: Filter mode (lowpass, highpass, bandpass, bandstop).
+        filter_order: Filter order.
+        filter_cutoff_low: Low cutoff frequency in Hz.
+        filter_cutoff_high: High cutoff frequency in Hz.
+        filter_passband_ripple_db: Passband ripple in dB.
+        filter_stopband_atten_db: Stopband attenuation in dB.
 
     Returns:
         Dictionary with live capture summary including packet counts.
@@ -137,6 +179,10 @@ def live(
         raise typer.BadParameter("spec_norm_mode must be 'per-pcap' or 'global'")
     if spec_scale_mode not in ("linear", "log"):
         raise typer.BadParameter("spec_scale_mode must be 'linear' or 'log'")
+    if filter_type not in ("butterworth", "chebyshev1", "chebyshev2", "bessel", "elliptic"):
+        raise typer.BadParameter("filter_type must be butterworth, chebyshev1, chebyshev2, bessel, or elliptic")
+    if filter_mode not in ("lowpass", "highpass", "bandpass", "bandstop"):
+        raise typer.BadParameter("filter_mode must be lowpass, highpass, bandpass, or bandstop")
 
     available = _list_interfaces()
     if available and interface not in available:
@@ -166,6 +212,14 @@ def live(
         spectrogram_duration_sec=spectrogram_duration_sec,
         enable_flow_analysis=enable_flow_analysis,
         max_flows_tracked=max_flows_tracked,
+        filter_enable=filter_enable,
+        filter_type=filter_type,
+        filter_mode=filter_mode,
+        filter_order=filter_order,
+        filter_cutoff_low=filter_cutoff_low,
+        filter_cutoff_high=filter_cutoff_high,
+        filter_passband_ripple_db=filter_passband_ripple_db,
+        filter_stopband_atten_db=filter_stopband_atten_db,
     )
 
     def signal_handler(sig, frame):

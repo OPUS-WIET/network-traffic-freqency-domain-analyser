@@ -121,6 +121,19 @@ teams-freq analyze \
   --spec-scale-mode linear
 ```
 
+With frequency-domain filtering:
+
+```bash
+teams-freq analyze \
+  --input-dir ./pcaps \
+  --output-dir ./results \
+  --filter-enable \
+  --filter-type butterworth \
+  --filter-mode lowpass \
+  --filter-order 4 \
+  --filter-cutoff-low 10.0
+```
+
 ## Live Capture
 
 You can also analyze live network traffic from an interface with **enhanced features** and **full parameter support**:
@@ -188,6 +201,18 @@ sudo-teams-freq live \
   --spec-scale-mode linear
 ```
 
+With frequency filtering enabled:
+
+```bash
+sudo-teams-freq live \
+  --interface eth0 \
+  --filter-enable \
+  --filter-type butterworth \
+  --filter-mode lowpass \
+  --filter-order 4 \
+  --filter-cutoff-low 10.0
+```
+
 - `--interface`: Network interface name (e.g., eth0, wlan0)
 - `--update-interval`: Seconds between updates (default: 5)
 - `--spectrogram-duration-sec`: X-axis duration in seconds (default: 300)
@@ -195,6 +220,14 @@ sudo-teams-freq live \
 - `--live-label`: Output label prefix (default: "live")
 - `--enable-flow-analysis`: Enable per-flow analysis (default: true)
 - `--max-flows-tracked`: Maximum number of flows to track (default: 32)
+- `--filter-enable`: Enable frequency-domain filtering (default: false)
+- `--filter-type`: Filter type - butterworth, chebyshev1, chebyshev2, bessel, elliptic
+- `--filter-mode`: Filter mode - lowpass, highpass, bandpass, bandstop
+- `--filter-order`: Filter order (default: 4)
+- `--filter-cutoff-low`: Low cutoff frequency in Hz
+- `--filter-cutoff-high`: High cutoff frequency in Hz
+- `--filter-passband-ripple-db`: Passband ripple in dB (for Chebyshev I, Elliptic)
+- `--filter-stopband-atten-db`: Stopband attenuation in dB (for Chebyshev II, Elliptic)
 - **All other parameters match batch mode** (bin-ms, flow-pkt-limit, stft-window, etc.)
 
 ### Convenient Scripts

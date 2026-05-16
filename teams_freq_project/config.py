@@ -33,6 +33,14 @@ class AnalysisConfig:
         spectrogram_duration_sec: Duration of spectrogram X-axis in seconds (sliding window).
         enable_flow_analysis: Enable per-flow analysis in live mode.
         max_flows_tracked: Maximum number of flows to track in live mode.
+        filter_enable: Enable frequency-domain filtering before STFT.
+        filter_type: Filter family (butterworth, chebyshev1, chebyshev2, bessel, elliptic).
+        filter_mode: Filter mode (lowpass, highpass, bandpass, bandstop).
+        filter_order: Filter order.
+        filter_cutoff_low: Low cutoff frequency in Hz (required for highpass, bandpass, bandstop).
+        filter_cutoff_high: High cutoff frequency in Hz (required for lowpass, bandpass, bandstop).
+        filter_passband_ripple_db: Passband ripple in dB (for Chebyshev I, Elliptic).
+        filter_stopband_atten_db: Stopband attenuation in dB (for Chebyshev II, Elliptic).
     """
 
     input_dir: Path
@@ -56,3 +64,11 @@ class AnalysisConfig:
     spectrogram_duration_sec: int = 300
     enable_flow_analysis: bool = True
     max_flows_tracked: int = 32
+    filter_enable: bool = False
+    filter_type: str = "butterworth"
+    filter_mode: str = "lowpass"
+    filter_order: int = 4
+    filter_cutoff_low: float = 0.0
+    filter_cutoff_high: float = 0.0
+    filter_passband_ripple_db: float = 1.0
+    filter_stopband_atten_db: float = 40.0

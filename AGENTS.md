@@ -18,6 +18,19 @@ teams-freq \
   --spec-norm-mode per-pcap   # dB clipping: per-pcap or global
 ```
 
+With frequency filtering:
+
+```bash
+teams-freq analyze \
+  --input-dir ./pcaps \
+  --output-dir ./results \
+  --filter-enable \
+  --filter-type butterworth \
+  --filter-mode lowpass \
+  --filter-order 4 \
+  --filter-cutoff-low 10.0
+```
+
 ## Constraints
 
 - Keep outputs as HTML + CSV only
@@ -28,11 +41,21 @@ teams-freq \
 
 ## Implementation
 
-- **Aggregate path**: pcap → packet/byte count time series (bin-ms) → FFT spectrum + STFT spectrogram (Hamming window)
+- **Aggregate path**: pcap → packet/byte count time series (bin-ms) → optional frequency filter → FFT spectrum + STFT spectrogram (Hamming window)
 - **Flow path**: 5-tuple bidirectional flows → signed packet-length sequence (padded to flow-pkt-limit) → FFT magnitude/phase features (LaFFT-style)
 - **Wavelet path**: DWT summary features from same aggregate signals
 
 See `docs/02_methodology.md` before modifying feature extraction.
+
+## Frequency Filtering
+
+The project supports frequency-domain filtering before STFT:
+
+- **Filter types**: butterworth, chebyshev1, chebyshev2, bessel, elliptic
+- **Filter modes**: lowpass, highpass, bandpass, bandstop
+- **Zero-phase**: Uses `scipy.signal.sosfiltfilt` to avoid phase distortion
+
+See `docs/04_adjustment_guide.md` for detailed filter parameter documentation.
 
 ## Good Extensions
 
