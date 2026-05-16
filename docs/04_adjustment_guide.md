@@ -55,6 +55,88 @@ This controls the spectrogram color scale.
 
 Use `log` when you have both very strong bursts and weak background activity in the same capture.
 
+## Frequency Filtering
+
+Frequency-domain filters can be applied to the time series before STFT to remove unwanted frequency components. This is useful when you want to focus on specific frequency ranges or remove noise at certain frequencies.
+
+### filter_enable
+
+Set to `true` to enable filtering. When disabled (default), no filtering is applied and the original signal is unchanged.
+
+### filter_type
+
+- `butterworth`: Smooth frequency response with no ripple in the passband. Good general-purpose choice.
+- `chebyshev1`: Allows ripple in the passband. Steeper roll-off than Butterworth.
+- `chebyshev2`: Allows ripple in the stopband. Steep roll-off with better stopband attenuation.
+- `bessel`: Best phase response, preserves wave shape. Generally gentler roll-off.
+- `elliptic`: Allows ripple in both passband and stopband. Steepest roll-off for a given order.
+
+### filter_mode
+
+- `lowpass`: Pass frequencies below `cutoff_high`, attenuate higher frequencies.
+- `highpass`: Pass frequencies above `cutoff_low`, attenuate lower frequencies.
+- `bandpass`: Pass frequencies between `cutoff_low` and `cutoff_high`.
+- `bandstop`: Attenuate frequencies between `cutoff_low` and `cutoff_high`.
+
+### filter_order
+
+Higher order means steeper roll-off (faster transition from passband to stopband) but more computational cost and potential ringing artifacts. Default is 4. Start with 4-6 for most applications.
+
+### filter_cutoff_low / filter_cutoff_high
+
+Frequency boundaries in Hz. The Nyquist frequency is `fs/2` where `fs = 1000/bin_ms` Hz.
+
+For example, with `bin-ms 20`, fs = 50 Hz, so Nyquist = 25 Hz. Cutoff frequencies must be between 0 and Nyquist.
+
+### filter_passband_ripple_db
+
+Passband ripple for Chebyshev I and Elliptic filters. This controls the maximum variation allowed in the passband. Lower values (e.g., 0.5 dB) produce a flatter passband; higher values (e.g., 3 dB) allow more ripple but achieve steeper roll-off.
+
+### filter_stopband_atten_db
+
+Stopband attenuation for Chebyshev II and Elliptic filters. This controls how much the stopband is attenuated. Higher values (e.g., 40-60 dB) mean stronger attenuation; lower values (e.g., 20 dB) are less aggressive.
+
+### Example
+
+```bash
+# Lowpass filter to remove high-frequency noise (e.g., >10 Hz)
+teams-freq analyze --input-dir ./pcaps --output-dir ./results \
+  --filter-enable --filter-type butterworth --filter-mode lowpass \
+  --filter-order 4 --filter-cutoff-low 10.0
+
+# Bandpass to focus on specific frequency range (5-20 Hz)
+teams-freq analyze --input-dir ./pcaps --output-dir ./results \
+  --filter-enable --filter-type chebyshev1 --filter-mode bandpass \
+  --filter-order 4 --filter-cutoff-low 5.0 --filter-cutoff-high 20.0 \
+  --filter-passband-ripple-db 1.0
+
+# Highpass to remove low-frequency drift
+teams-freq analyze --input-dir ./pcaps --output-dir ./results \
+  --filter-enable --filter-type bessel --filter-mode highpass \
+  --filter-order 4 --filter-cutoff-low 2.0
+```
+
+### Filtering in Live Mode
+
+All filter parameters are also available in live mode:
+
+```bash
+teams-freq live --interface eth0 \
+  --filter-enable --filter-type butterworth --filter-mode lowpass \
+  --filter-cutoff-low 15.0
+```
+
+**Note:** Filtering is applied to both packet_count and byte_count time series before STFT in both batch and live modes. The filter uses zero-phase filtering (filtfilt) to avoid phase distortion.
+
+### When to use filtering
+
+| Goal | Recommended Filter |
+|------|-------------------|
+| Remove high-frequency noise | Lowpass with cutoff at desired max frequency |
+| Remove low-frequency drift | Highpass with cutoff above unwanted low frequencies |
+| Isolate specific frequency band | Bandpass with appropriate low/high cutoffs |
+| Remove specific interference (e.g., 60Hz hum) | Bandstop centered on interference frequency |
+
 ## When to adjust what
 
 | Symptom | Likely adjustment |
@@ -66,6 +148,10 @@ Use `log` when you have both very strong bursts and weak background activity in 
 | Wavelet features seem unhelpful | Compare `db1`/2 with `sym5`/4 or drop DWT from the classifier experiment. |
 | Want to compare energy across captures | Use `--spec-norm-mode global` |
 | Weak signals hard to see | Use `--spec-scale-mode log` |
+| Spectrogram shows unwanted low-frequency drift | Add highpass filter or increase filter_cutoff_low |
+| Spectrogram shows unwanted high-frequency noise | Add lowpass filter or decrease filter_cutoff_low |
+| Want to isolate specific frequency band | Use bandpass mode with appropriate cutoff_low/high |
+| Specific interference visible in spectrum | Use bandstop mode centered on interference frequency |
 
 ## Recommended review cycle
 

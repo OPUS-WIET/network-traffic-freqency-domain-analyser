@@ -26,6 +26,10 @@ The STFT applies FFT over many sliding windows instead of once over the whole ca
 
 The project uses a Hamming window and overlap because the reference paper highlights the importance of window type and overlap for practical traffic analysis.
 
+### Optional frequency filtering
+
+Before STFT, the time series can be filtered to remove unwanted frequency components. This is useful when you know certain frequency ranges contain noise or are not relevant to your analysis. The project supports Butterworth, Chebyshev I/II, Bessel, and Elliptic filter types with lowpass, highpass, bandpass, and bandstop modes. Filtering uses zero-phase filtering (filtfilt) to avoid phase distortion.
+
 ## 4. LaFFT flow fingerprints
 
 The LaFFT method takes the first fixed number of packet lengths from a flow, zero-pads shorter flows, applies FFT, and keeps magnitude and phase from the first half of the spectrum. The result is a same-length feature vector for every flow, even when flow lengths differ.

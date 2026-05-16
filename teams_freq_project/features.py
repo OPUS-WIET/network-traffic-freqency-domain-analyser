@@ -2,12 +2,78 @@
 
 from __future__ import annotations
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 from scipy import signal, stats
 import pywt
 from .pcap_reader import group_flows, direction_sign
+from . import filters
+
+
+def apply_frequency_filter(
+    series: np.ndarray,
+    sample_period_s: float,
+    filter_enable: bool,
+    filter_type: str,
+    filter_mode: str,
+    filter_order: int,
+    filter_cutoff_low: float,
+    filter_cutoff_high: float,
+    filter_passband_ripple_db: float,
+    filter_stopband_atten_db: float,
+) -> np.ndarray:
+    """Apply frequency-domain filter to time series before STFT.
+
+    Args:
+        series: Input time series array.
+        sample_period_s: Sampling period in seconds.
+        filter_enable: Whether filtering is enabled.
+        filter_type: Filter family (butterworth, chebyshev1, chebyshev2, bessel, elliptic).
+        filter_mode: Filter mode (lowpass, highpass, bandpass, bandstop).
+        filter_order: Filter order.
+        filter_cutoff_low: Low cutoff frequency in Hz.
+        filter_cutoff_high: High cutoff frequency in Hz.
+        filter_passband_ripple_db: Passband ripple in dB (for Chebyshev I, Elliptic).
+        filter_stopband_atten_db: Stopband attenuation in dB (for Chebyshev II, Elliptic).
+
+    Returns:
+        Filtered time series array (or original if filtering disabled).
+    """
+    if not filter_enable:
+        return series
+
+    if len(series) < 4:
+        return series
+
+    fs = 1.0 / sample_period_s
+
+    valid, error_msg = filters.validate_filter_params(
+        filter_type=filter_type,
+        filter_mode=filter_mode,
+        order=filter_order,
+        cutoff_low=filter_cutoff_low if filter_cutoff_low > 0 else None,
+        cutoff_high=filter_cutoff_high if filter_cutoff_high > 0 else None,
+        fs=fs,
+        passband_ripple_db=filter_passband_ripple_db,
+        stopband_atten_db=filter_stopband_atten_db,
+    )
+
+    if not valid:
+        raise ValueError(f"Invalid filter parameters: {error_msg}")
+
+    sos, _ = filters.design_filter(
+        filter_type=filter_type,
+        filter_mode=filter_mode,
+        order=filter_order,
+        cutoff_low=filter_cutoff_low,
+        cutoff_high=filter_cutoff_high,
+        fs=fs,
+        passband_ripple_db=filter_passband_ripple_db,
+        stopband_atten_db=filter_stopband_atten_db,
+    )
+
+    return filters.apply_filter(series, sos)
 
 
 def build_time_series(packet_rows: List[Tuple], bin_ms: int) -> pd.DataFrame:

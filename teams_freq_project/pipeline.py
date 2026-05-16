@@ -13,7 +13,7 @@ from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
 from .config import AnalysisConfig, DEFAULT_EXTENSIONS
 from .pcap_reader import read_packets
-from .features import build_time_series, aggregate_fft_features, stft_spectrogram, wavelet_features, flow_lafft_features, summarize_series
+from .features import build_time_series, aggregate_fft_features, stft_spectrogram, wavelet_features, flow_lafft_features, summarize_series, apply_frequency_filter
 from .plots import plot_time_series, plot_fft_spectrum, plot_spectrogram, plot_similarity_heatmap, plot_feature_importance, plot_tsne
 from .live_capture import start_live_capture, FlowTracker, format_flow_name
 
@@ -369,6 +369,13 @@ def run_analysis(cfg: AnalysisConfig) -> dict:
             fft_path = pcap_dir / f'{metric}_fft.html'
             plot_fft_spectrum(spec_df_plot, label, fft_path, 'Low frequencies represent slow traffic variation; peaks suggest periodic packetization or burst cycles.')
             plot_files.append((f'{metric.upper()} FFT', fft_path))
+
+            arr = apply_frequency_filter(
+                arr, sample_period,
+                cfg.filter_enable, cfg.filter_type, cfg.filter_mode, cfg.filter_order,
+                cfg.filter_cutoff_low, cfg.filter_cutoff_high,
+                cfg.filter_passband_ripple_db, cfg.filter_stopband_atten_db,
+            )
 
             f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
             if z.size:
@@ -768,7 +775,14 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                 fft_path = pcap_dir / f'{metric}_fft.html'
                 plot_fft_spectrum(spec_df_plot, label, fft_path, 'Low frequencies represent slow traffic variation; peaks suggest periodic packetization or burst cycles.')
                 plot_files.append((f'{metric.upper()} FFT', fft_path))
-                
+
+                arr = apply_frequency_filter(
+                    arr, sample_period,
+                    cfg.filter_enable, cfg.filter_type, cfg.filter_mode, cfg.filter_order,
+                    cfg.filter_cutoff_low, cfg.filter_cutoff_high,
+                    cfg.filter_passband_ripple_db, cfg.filter_stopband_atten_db,
+                )
+
                 # Generate STFT spectrogram
                 f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
                 if z.size:
@@ -867,6 +881,13 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
                         fft_path = flow_dir / f'{metric}_fft.html'
                         plot_fft_spectrum(spec_df_plot, flow_name, fft_path, 'Low frequencies represent slow traffic variation; peaks suggest periodic packetization or burst cycles.')
                         flow_plot_files.append((f'{metric.upper()} FFT', fft_path))
+
+                        arr = apply_frequency_filter(
+                            arr, sample_period,
+                            cfg.filter_enable, cfg.filter_type, cfg.filter_mode, cfg.filter_order,
+                            cfg.filter_cutoff_low, cfg.filter_cutoff_high,
+                            cfg.filter_passband_ripple_db, cfg.filter_stopband_atten_db,
+                        )
 
                         f, t, z = stft_spectrogram(arr, sample_period, cfg.stft_window, cfg.stft_overlap_ratio, as_db=(not use_linear))
                         if z.size:
