@@ -1,0 +1,33 @@
+# Teams Frequency Analysis - Bandpass Filter Example
+# This configuration uses bandpass filtering to isolate specific frequency ranges
+version: "1.0"
+
+mode: "analyze"
+input_dir: "./pcaps"
+output_dir: "./results"
+
+# Time series parameters
+bin_ms: 10
+flow_pkt_limit: 64
+stft_window: 512
+stft_overlap_ratio: 0.75
+wavelet: "sym5"
+wavelet_level: 4
+top_n_freq: 32
+
+# Use global normalization to compare absolute energy levels
+spec_norm_mode: "global"
+
+# Use log scale to reveal weak signals alongside strong ones
+spec_scale_mode: "log"
+
+# Frequency-domain bandpass filtering
+# Pass frequencies between 2 Hz and 8 Hz
+filter_enable: true
+filter_type: "butterworth"
+filter_mode: "bandpass"
+filter_order: 4
+filter_cutoff_low: 2.0
+filter_cutoff_high: 8.0
+filter_passband_ripple_db: 1.0
+filter_stopband_atten_db: 40.0

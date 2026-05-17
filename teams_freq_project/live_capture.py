@@ -1,7 +1,6 @@
 """Live network capture utilities using scapy."""
 
 from __future__ import annotations
-import socket
 import threading
 import time
 from pathlib import Path
@@ -9,6 +8,7 @@ from typing import Iterable, List, Tuple, Optional, Dict
 from collections import OrderedDict
 from scapy.all import AsyncSniffer, Packet, IP, TCP, UDP
 from scapy.layers.inet6 import IPv6
+from .utils import parse_transport_layer_scapy
 
 PacketTuple = Tuple[float, int, str, int, str, int, str]
 """Tuple of (timestamp_sec, length, src_ip, src_port, dst_ip, dst_port, protocol)."""
@@ -30,21 +30,7 @@ def format_flow_name(flow_key: FlowKey) -> str:
     return f"{src_ip}_{src_port}_{dst_ip}_{dst_port}_{proto}"
 
 
-def _inet_to_str(addr: bytes) -> str:
-    """Convert binary IP address to string representation.
 
-    Args:
-        addr: Binary IPv4 or IPv6 address.
-
-    Returns:
-        String representation of the IP address.
-    """
-    for family in (socket.AF_INET, socket.AF_INET6):
-        try:
-            return socket.inet_ntop(family, addr)
-        except (ValueError, OSError):
-            continue
-    return addr.hex()
 
 
 def _parse_scapy_packet(pkt: Packet) -> Optional[PacketTuple]:
@@ -64,16 +50,12 @@ def _parse_scapy_packet(pkt: Packet) -> Optional[PacketTuple]:
             net = pkt[IP]
             src = str(net.src)
             dst = str(net.dst)
-            proto = "TCP" if pkt.haslayer(TCP) else "UDP" if pkt.haslayer(UDP) else "OTHER"
-            sport = pkt.sport if pkt.haslayer(TCP) or pkt.haslayer(UDP) else 0
-            dport = pkt.dport if pkt.haslayer(TCP) or pkt.haslayer(UDP) else 0
         else:
             net = pkt[IPv6]
             src = str(net.src)
             dst = str(net.dst)
-            proto = "TCP" if pkt.haslayer(TCP) else "UDP" if pkt.haslayer(UDP) else "OTHER"
-            sport = pkt.sport if pkt.haslayer(TCP) or pkt.haslayer(UDP) else 0
-            dport = pkt.dport if pkt.haslayer(TCP) or pkt.haslayer(UDP) else 0
+
+        proto, sport, dport = parse_transport_layer_scapy(pkt)
 
         ts = float(pkt.time)
         length = int(len(pkt))

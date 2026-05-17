@@ -1,0 +1,69 @@
+# Teams Frequency Analysis - Live Capture Configuration
+# Usage: sudo teams-freq live --load examples/live-monitor.yaml
+version: "1.0"
+
+# Mode must be "live" for live capture
+mode: "live"
+
+# Network interface to capture from (e.g., eth0, wlan0)
+# This should be overridden via CLI or set to your interface
+interface: "eth0"
+
+# Output directory for live capture results
+output_dir: "./results"
+
+# Time-bin width in milliseconds for aggregate time series
+bin_ms: 20
+
+# Packets per flow for LaFFT vectors
+flow_pkt_limit: 64
+
+# STFT window length in samples
+stft_window: 256
+
+# STFT overlap ratio
+stft_overlap_ratio: 0.75
+
+# Wavelet family for DWT features
+wavelet: "db1"
+
+# Wavelet decomposition level
+wavelet_level: 2
+
+# Number of FFT magnitude bins to export
+top_n_freq: 32
+
+# Spectrogram normalization: per-pcap or global
+spec_norm_mode: "per-pcap"
+
+# Spectrogram scale: linear or log
+spec_scale_mode: "linear"
+
+# Update interval in seconds between visualization updates
+update_interval: 5
+
+# Capture rotation interval in seconds for pcap file rotation
+capture_rotation_sec: 60
+
+# Label prefix for live capture output files
+live_label: "live"
+
+# Duration of spectrogram X-axis in seconds (rolling window)
+# Shows last 120 seconds of data
+spectrogram_duration_sec: 120
+
+# Enable per-flow analysis
+enable_flow_analysis: true
+
+# Maximum number of flows to track
+max_flows_tracked: 32
+
+# Optional: Enable frequency filtering
+# filter_enable: false
+# filter_type: "butterworth"
+# filter_mode: "lowpass"
+# filter_order: 4
+# filter_cutoff_low: 0.0
+# filter_cutoff_high: 10.0
+# filter_passband_ripple_db: 1.0
+# filter_stopband_atten_db: 40.0

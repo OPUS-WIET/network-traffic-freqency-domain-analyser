@@ -1,6 +1,30 @@
 # AGENTS.md
 
-Quick-start: `pip install -e .` then `teams-freq --input-dir ./pcaps --output-dir ./results`
+Quick-start: `pip install -e .` then `teams-freq analyze --input-dir ./pcaps --output-dir ./results`
+
+## Project Structure
+
+```
+teams_freq_project/
+├── __init__.py           # Package initialization
+├── cli.py                # CLI commands (analyze, live)
+├── config.py             # AnalysisConfig dataclass
+├── features.py           # FFT, STFT, wavelet, LaFFT feature extraction
+├── filters.py            # Frequency-domain filter design
+├── live_capture.py       # Live packet capture with scapy
+├── pcap_reader.py        # PCAP parsing with dpkt
+├── pipeline.py           # Main analysis orchestration
+├── plots.py              # Plotly visualization functions
+├── utils.py              # Shared utility functions
+└── yaml_loader.py        # YAML config file loading
+```
+
+## Key Concepts
+
+- **Aggregate Analysis**: Converts packets to time series (packet/byte counts per bin)
+- **Flow Analysis**: Groups packets by 5-tuple, computes LaFFT fingerprints
+- **Frequency Filtering**: Optional FIR filters before STFT (Butterworth, Chebyshev, etc.)
+- **Live Mode**: Real-time capture with rolling window spectrograms and per-flow tracking
 
 ## Core CLI
 
@@ -112,11 +136,19 @@ See `docs/04_adjustment_guide.md` for detailed filter parameter documentation.
 
 ## Doc References
 
-- User workflow: `README.md`
-- Architecture intent: `docs/01_project_plan.md`
-- Methodology: `docs/02_methodology.md`
-- Results interpretation: `docs/03_interpreting_results.md`
-- Parameter tuning: `docs/04_adjustment_guide.md`
+See `docs/index.md` for the complete documentation structure:
+
+- Getting Started: `docs/getting-started/`
+- How-To Guides: `docs/guides/`
+- Reference: `docs/reference/`
+- Explanation: `docs/explanation/`
+
+Key docs:
+- [Quick Start](docs/getting-started/02-quick-start.md)
+- [Running Analysis](docs/guides/01-run-analysis.md)
+- [Live Capture](docs/guides/02-live-capture.md)
+- [CLI Options](docs/reference/01-cli-options.md)
+- [Methodology](docs/explanation/01-methodology.md)
 
 ## Output Structure
 
@@ -222,3 +254,43 @@ results/figures/live/
 - `_generate_flow_index()` creates per-flow detail pages
 - Time alignment uses consistent `current_time` calculated once per update iteration
 - Stale filtering uses `spectrogram_duration_sec` as threshold
+
+## Development Guide
+
+### Adding New Features
+
+1. **Feature extraction**: Add to `features.py`
+2. **Visualization**: Add to `plots.py`, use `_write()` helper for consistent HTML output
+3. **CLI argument**: Add to `cli.py` in both `analyze` and `live` commands
+4. **Config option**: Add to `config.py` (AnalysisConfig) and `yaml_loader.py`
+5. **Documentation**: Update relevant docs in `docs/`
+
+### Configuration Defaults
+
+Defaults are centralized in:
+- `config.py` - AnalysisConfig dataclass defaults
+- `yaml_loader.py` - ALL_OPTIONS dict (for validation)
+- `cli.py` - _build_config_from_args() helper
+
+When changing defaults, update all three locations.
+
+### Testing
+
+```bash
+# Run basic analysis to verify installation
+teams-freq analyze --input-dir ./pcaps --output-dir ./results
+
+# Run CLI help to verify CLI structure
+teams-freq analyze --help
+teams-freq live --help
+
+# Test YAML config loading
+teams-freq analyze --load examples/analyze-default.yaml
+```
+
+### Code Style
+
+- Follow PEP 8 with type hints
+- Use docstrings for all public functions
+- Keep functions focused and small
+- Extract shared logic to utility modules (like `utils.py`)

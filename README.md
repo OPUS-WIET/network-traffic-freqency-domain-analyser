@@ -26,19 +26,26 @@ teams_freq_project/
 ├── README.md
 ├── AGENTS.md
 ├── docs/
-│   ├── 01_project_plan.md
-│   ├── 02_methodology.md
-│   ├── 03_interpreting_results.md
-│   └── 04_adjustment_guide.md
+│   ├── index.md                    # Documentation home
+│   ├── getting-started/           # Installation & quick start
+│   ├── guides/                     # How-to guides
+│   ├── reference/                  # CLI, YAML, output refs
+│   ├── explanation/                # Methodology & concepts
+│   └── migration/                   # Changelog
+├── examples/                       # Example YAML configs
 └── teams_freq_project/
-    ├── __init__.py
     ├── cli.py
     ├── config.py
-    ├── pcap_reader.py
     ├── features.py
+    ├── filters.py
+    ├── live_capture.py
+    ├── pcap_reader.py
     ├── pipeline.py
-    └── plots.py
+    ├── plots.py
+    └── utils.py
 ```
+
+For full documentation, see [docs/index.md](docs/index.md).
 
 ## Installation
 
