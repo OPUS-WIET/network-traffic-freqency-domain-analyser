@@ -1,0 +1,45 @@
+# Teams Frequency Analysis - Analyze with Frequency Filtering
+# This configuration applies lowpass filtering before STFT
+version: "1.0"
+
+mode: "analyze"
+input_dir: "./pcaps"
+output_dir: "./results"
+
+# Time series parameters
+bin_ms: 20
+flow_pkt_limit: 64
+stft_window: 256
+stft_overlap_ratio: 0.75
+wavelet: "db1"
+wavelet_level: 2
+top_n_freq: 32
+spec_norm_mode: "per-pcap"
+spec_scale_mode: "linear"
+
+# Frequency-domain filtering options
+# Enable filtering before STFT
+filter_enable: true
+
+# Filter type: butterworth, chebyshev1, chebyshev2, bessel, elliptic
+filter_type: "butterworth"
+
+# Filter mode: lowpass, highpass, bandpass, bandstop
+filter_mode: "lowpass"
+
+# Filter order (higher = steeper roll-off)
+filter_order: 4
+
+# Low cutoff frequency in Hz (for highpass, bandpass, bandstop)
+# With bin_ms=20, fs=50Hz, Nyquist=25Hz
+filter_cutoff_low: 0.0
+
+# High cutoff frequency in Hz (for lowpass, bandpass, bandstop)
+# Pass frequencies below 10 Hz, attenuate higher
+filter_cutoff_high: 10.0
+
+# Passband ripple in dB (for Chebyshev I, Elliptic)
+filter_passband_ripple_db: 1.0
+
+# Stopband attenuation in dB (for Chebyshev II, Elliptic)
+filter_stopband_atten_db: 40.0

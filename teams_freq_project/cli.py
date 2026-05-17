@@ -14,6 +14,186 @@ from . import yaml_loader
 app = typer.Typer(add_completion=False, help='Frequency-domain analysis for Teams pcaps')
 
 
+# Shared CLI argument definitions for common options
+COMMON_OPTIONS = {
+    "bin_ms": (int, 20),
+    "flow_pkt_limit": (int, 64),
+    "stft_window": (int, 256),
+    "stft_overlap_ratio": (float, 0.75),
+    "wavelet": (str, "db1"),
+    "wavelet_level": (int, 2),
+    "top_n_freq": (int, 32),
+    "spec_norm_mode": (str, "per-pcap"),
+    "spec_scale_mode": (str, "linear"),
+    "filter_enable": (bool, False),
+    "filter_type": (str, "butterworth"),
+    "filter_mode": (str, "lowpass"),
+    "filter_order": (int, 4),
+    "filter_cutoff_low": (float, 0.0),
+    "filter_cutoff_high": (float, 0.0),
+    "filter_passband_ripple_db": (float, 1.0),
+    "filter_stopband_atten_db": (float, 40.0),
+}
+
+
+def _load_config_from_yaml(load_path: Path, command_mode: str) -> AnalysisConfig:
+    """Load configuration from YAML file for specified mode.
+
+    Args:
+        load_path: Path to YAML config file.
+        command_mode: 'analyze' or 'live'.
+
+    Returns:
+        AnalysisConfig instance.
+
+    Raises:
+        typer.BadParameter: If config is invalid or mode doesn't match.
+    """
+    try:
+        config_dict = yaml_loader.load_config(load_path)
+    except yaml_loader.ConfigValidationError as e:
+        raise typer.BadParameter(str(e))
+    except FileNotFoundError as e:
+        raise typer.BadParameter(str(e))
+
+    try:
+        return yaml_loader.config_to_analysis_config(config_dict, command_mode)
+    except yaml_loader.ConfigValidationError as e:
+        raise typer.BadParameter(str(e))
+
+
+def _merge_cli_args(cfg: AnalysisConfig, cli_args: dict):
+    """Merge CLI arguments into config, only overriding non-None values.
+
+    Args:
+        cfg: AnalysisConfig to modify.
+        cli_args: Dictionary of CLI argument values.
+    """
+    for key, value in cli_args.items():
+        if value is not None:
+            setattr(cfg, key, value)
+
+
+def _build_config_from_args(
+    input_dir: Path = None,
+    output_dir: Path = None,
+    interface: str = None,
+    # Common options
+    bin_ms: int = None,
+    flow_pkt_limit: int = None,
+    stft_window: int = None,
+    stft_overlap_ratio: float = None,
+    wavelet: str = None,
+    wavelet_level: int = None,
+    top_n_freq: int = None,
+    spec_norm_mode: str = None,
+    spec_scale_mode: str = None,
+    # Live-specific
+    update_interval: int = None,
+    capture_rotation_sec: int = None,
+    live_label: str = None,
+    spectrogram_duration_sec: int = None,
+    enable_flow_analysis: bool = None,
+    max_flows_tracked: int = None,
+    # Analyze-specific
+    start_sec: float = None,
+    end_sec: float = None,
+    # Filter options
+    filter_enable: bool = None,
+    filter_type: str = None,
+    filter_mode: str = None,
+    filter_order: int = None,
+    filter_cutoff_low: float = None,
+    filter_cutoff_high: float = None,
+    filter_passband_ripple_db: float = None,
+    filter_stopband_atten_db: float = None,
+    is_live: bool = False,
+) -> AnalysisConfig:
+    """Build AnalysisConfig from CLI arguments with defaults.
+
+    Args:
+        input_dir: Input directory for analyze mode.
+        output_dir: Output directory.
+        interface: Network interface for live mode.
+        is_live: Whether building for live mode.
+
+    Returns:
+        AnalysisConfig with all values set.
+    """
+    if is_live:
+        return AnalysisConfig(
+            input_dir=Path('/tmp'),
+            output_dir=output_dir if output_dir else Path('./results'),
+            interface=interface,
+            update_interval=update_interval if update_interval is not None else 5,
+            capture_rotation_sec=capture_rotation_sec if capture_rotation_sec is not None else 60,
+            bin_ms=bin_ms if bin_ms is not None else 20,
+            flow_pkt_limit=flow_pkt_limit if flow_pkt_limit is not None else 64,
+            stft_window=stft_window if stft_window is not None else 256,
+            stft_overlap_ratio=stft_overlap_ratio if stft_overlap_ratio is not None else 0.75,
+            wavelet=wavelet if wavelet is not None else "db1",
+            wavelet_level=wavelet_level if wavelet_level is not None else 2,
+            top_n_freq=top_n_freq if top_n_freq is not None else 32,
+            spec_norm_mode=spec_norm_mode if spec_norm_mode is not None else "per-pcap",
+            spec_scale_mode=spec_scale_mode if spec_scale_mode is not None else "linear",
+            spectrogram_duration_sec=spectrogram_duration_sec if spectrogram_duration_sec is not None else 300,
+            live_label=live_label if live_label is not None else "live",
+            enable_flow_analysis=enable_flow_analysis if enable_flow_analysis is not None else True,
+            max_flows_tracked=max_flows_tracked if max_flows_tracked is not None else 32,
+            filter_enable=filter_enable if filter_enable is not None else False,
+            filter_type=filter_type if filter_type is not None else "butterworth",
+            filter_mode=filter_mode if filter_mode is not None else "lowpass",
+            filter_order=filter_order if filter_order is not None else 4,
+            filter_cutoff_low=filter_cutoff_low if filter_cutoff_low is not None else 0.0,
+            filter_cutoff_high=filter_cutoff_high if filter_cutoff_high is not None else 0.0,
+            filter_passband_ripple_db=filter_passband_ripple_db if filter_passband_ripple_db is not None else 1.0,
+            filter_stopband_atten_db=filter_stopband_atten_db if filter_stopband_atten_db is not None else 40.0,
+        )
+    else:
+        return AnalysisConfig(
+            input_dir=input_dir,
+            output_dir=output_dir if output_dir else Path('./results'),
+            bin_ms=bin_ms if bin_ms is not None else 20,
+            flow_pkt_limit=flow_pkt_limit if flow_pkt_limit is not None else 64,
+            stft_window=stft_window if stft_window is not None else 256,
+            stft_overlap_ratio=stft_overlap_ratio if stft_overlap_ratio is not None else 0.75,
+            wavelet=wavelet if wavelet is not None else "db1",
+            wavelet_level=wavelet_level if wavelet_level is not None else 2,
+            top_n_freq=top_n_freq if top_n_freq is not None else 32,
+            start_sec=start_sec if start_sec is not None else 0.0,
+            end_sec=end_sec if end_sec is not None else 0.0,
+            spec_norm_mode=spec_norm_mode if spec_norm_mode is not None else "per-pcap",
+            spec_scale_mode=spec_scale_mode if spec_scale_mode is not None else "linear",
+            filter_enable=filter_enable if filter_enable is not None else False,
+            filter_type=filter_type if filter_type is not None else "butterworth",
+            filter_mode=filter_mode if filter_mode is not None else "lowpass",
+            filter_order=filter_order if filter_order is not None else 4,
+            filter_cutoff_low=filter_cutoff_low if filter_cutoff_low is not None else 0.0,
+            filter_cutoff_high=filter_cutoff_high if filter_cutoff_high is not None else 0.0,
+            filter_passband_ripple_db=filter_passband_ripple_db if filter_passband_ripple_db is not None else 1.0,
+            filter_stopband_atten_db=filter_stopband_atten_db if filter_stopband_atten_db is not None else 40.0,
+        )
+
+
+def _validate_config(cfg: AnalysisConfig):
+    """Validate configuration parameters.
+
+    Args:
+        cfg: AnalysisConfig to validate.
+
+    Raises:
+        typer.BadParameter: If validation fails.
+    """
+    if cfg.spec_norm_mode not in ("per-pcap", "global"):
+        raise typer.BadParameter("spec_norm_mode must be 'per-pcap' or 'global'")
+    if cfg.spec_scale_mode not in ("linear", "log"):
+        raise typer.BadParameter("spec_scale_mode must be 'linear' or 'log'")
+    if cfg.filter_type not in ("butterworth", "chebyshev1", "chebyshev2", "bessel", "elliptic"):
+        raise typer.BadParameter("filter_type must be butterworth, chebyshev1, chebyshev2, bessel, or elliptic")
+    if cfg.filter_mode not in ("lowpass", "highpass", "bandpass", "bandstop"):
+        raise typer.BadParameter("filter_mode must be lowpass, highpass, bandpass, or bandstop")
+
+
 @app.command()
 def analyze(
     input_dir: Path = typer.Option(None, exists=True, file_okay=False, dir_okay=True, help='Directory containing pcap files'),
@@ -71,19 +251,8 @@ def analyze(
         Dictionary with analysis summary.
     """
     if load:
-        try:
-            config_dict = yaml_loader.load_config(load)
-        except yaml_loader.ConfigValidationError as e:
-            raise typer.BadParameter(str(e))
-        except FileNotFoundError as e:
-            raise typer.BadParameter(str(e))
-
-        try:
-            cfg = yaml_loader.config_to_analysis_config(config_dict, "analyze")
-        except yaml_loader.ConfigValidationError as e:
-            raise typer.BadParameter(str(e))
-
-        cli_args = {
+        cfg = _load_config_from_yaml(load, "analyze")
+        _merge_cli_args(cfg, {
             "input_dir": input_dir,
             "output_dir": output_dir,
             "bin_ms": bin_ms,
@@ -105,57 +274,44 @@ def analyze(
             "filter_cutoff_high": filter_cutoff_high,
             "filter_passband_ripple_db": filter_passband_ripple_db,
             "filter_stopband_atten_db": filter_stopband_atten_db,
-        }
-
-        for key, value in cli_args.items():
-            if value is not None:
-                setattr(cfg, key, value)
-
+        })
         if cfg.input_dir is None or not cfg.input_dir.exists():
             raise typer.BadParameter("input_dir is required and must exist")
-        if cfg.output_dir is None:
-            cfg.output_dir = Path('./results')
-
     else:
         if input_dir is None:
             raise typer.BadParameter("input_dir is required. Use --input-dir or --load config.yaml")
         if not input_dir.exists():
             raise typer.BadParameter(f"input_dir does not exist: {input_dir}")
-        if output_dir is None:
-            output_dir = Path('./results')
-
-        cfg = AnalysisConfig(
+        cfg = _build_config_from_args(
             input_dir=input_dir,
             output_dir=output_dir,
-            bin_ms=bin_ms if bin_ms is not None else 20,
-            flow_pkt_limit=flow_pkt_limit if flow_pkt_limit is not None else 64,
-            stft_window=stft_window if stft_window is not None else 256,
-            stft_overlap_ratio=stft_overlap_ratio if stft_overlap_ratio is not None else 0.75,
-            wavelet=wavelet if wavelet is not None else "db1",
-            wavelet_level=wavelet_level if wavelet_level is not None else 2,
-            top_n_freq=top_n_freq if top_n_freq is not None else 32,
-            start_sec=start_sec if start_sec is not None else 0.0,
-            end_sec=end_sec if end_sec is not None else 0.0,
-            spec_norm_mode=spec_norm_mode if spec_norm_mode is not None else "per-pcap",
-            spec_scale_mode=spec_scale_mode if spec_scale_mode is not None else "linear",
-            filter_enable=filter_enable if filter_enable is not None else False,
-            filter_type=filter_type if filter_type is not None else "butterworth",
-            filter_mode=filter_mode if filter_mode is not None else "lowpass",
-            filter_order=filter_order if filter_order is not None else 4,
-            filter_cutoff_low=filter_cutoff_low if filter_cutoff_low is not None else 0.0,
-            filter_cutoff_high=filter_cutoff_high if filter_cutoff_high is not None else 0.0,
-            filter_passband_ripple_db=filter_passband_ripple_db if filter_passband_ripple_db is not None else 1.0,
-            filter_stopband_atten_db=filter_stopband_atten_db if filter_stopband_atten_db is not None else 40.0,
+            bin_ms=bin_ms,
+            flow_pkt_limit=flow_pkt_limit,
+            stft_window=stft_window,
+            stft_overlap_ratio=stft_overlap_ratio,
+            wavelet=wavelet,
+            wavelet_level=wavelet_level,
+            top_n_freq=top_n_freq,
+            start_sec=start_sec,
+            end_sec=end_sec,
+            spec_norm_mode=spec_norm_mode,
+            spec_scale_mode=spec_scale_mode,
+            filter_enable=filter_enable,
+            filter_type=filter_type,
+            filter_mode=filter_mode,
+            filter_order=filter_order,
+            filter_cutoff_low=filter_cutoff_low,
+            filter_cutoff_high=filter_cutoff_high,
+            filter_passband_ripple_db=filter_passband_ripple_db,
+            filter_stopband_atten_db=filter_stopband_atten_db,
+            is_live=False,
         )
 
-    if cfg.spec_norm_mode not in ("per-pcap", "global"):
-        raise typer.BadParameter("spec_norm_mode must be 'per-pcap' or 'global'")
-    if cfg.spec_scale_mode not in ("linear", "log"):
-        raise typer.BadParameter("spec_scale_mode must be 'linear' or 'log'")
-    if cfg.filter_type not in ("butterworth", "chebyshev1", "chebyshev2", "bessel", "elliptic"):
-        raise typer.BadParameter("filter_type must be butterworth, chebyshev1, chebyshev2, bessel, or elliptic")
-    if cfg.filter_mode not in ("lowpass", "highpass", "bandpass", "bandstop"):
-        raise typer.BadParameter("filter_mode must be lowpass, highpass, bandpass, or bandstop")
+    _validate_config(cfg)
+
+    summary = run_analysis(cfg)
+    print('[bold green]Analysis complete[/bold green]')
+    print(json.dumps(summary, indent=2))
 
     summary = run_analysis(cfg)
     print('[bold green]Analysis complete[/bold green]')
@@ -235,19 +391,8 @@ def live(
         Dictionary with live capture summary including packet counts.
     """
     if load:
-        try:
-            config_dict = yaml_loader.load_config(load)
-        except yaml_loader.ConfigValidationError as e:
-            raise typer.BadParameter(str(e))
-        except FileNotFoundError as e:
-            raise typer.BadParameter(str(e))
-
-        try:
-            cfg = yaml_loader.config_to_analysis_config(config_dict, "live")
-        except yaml_loader.ConfigValidationError as e:
-            raise typer.BadParameter(str(e))
-
-        cli_args = {
+        cfg = _load_config_from_yaml(load, "live")
+        _merge_cli_args(cfg, {
             "output_dir": output_dir,
             "interface": interface,
             "update_interval": update_interval,
@@ -273,58 +418,40 @@ def live(
             "filter_cutoff_high": filter_cutoff_high,
             "filter_passband_ripple_db": filter_passband_ripple_db,
             "filter_stopband_atten_db": filter_stopband_atten_db,
-        }
-
-        for key, value in cli_args.items():
-            if value is not None:
-                setattr(cfg, key, value)
-
-        if cfg.output_dir is None:
-            cfg.output_dir = Path('./results')
-
+        })
     else:
         if interface is None:
             raise typer.BadParameter("interface is required. Use --interface or --load config.yaml")
-        if output_dir is None:
-            output_dir = Path('./results')
-
-        cfg = AnalysisConfig(
-            input_dir=Path('/tmp'),
+        cfg = _build_config_from_args(
             output_dir=output_dir,
             interface=interface,
-            update_interval=update_interval if update_interval is not None else 5,
-            capture_rotation_sec=capture_rotation_sec if capture_rotation_sec is not None else 60,
-            bin_ms=bin_ms if bin_ms is not None else 20,
-            flow_pkt_limit=flow_pkt_limit if flow_pkt_limit is not None else 64,
-            stft_window=stft_window if stft_window is not None else 256,
-            stft_overlap_ratio=stft_overlap_ratio if stft_overlap_ratio is not None else 0.75,
-            wavelet=wavelet if wavelet is not None else "db1",
-            wavelet_level=wavelet_level if wavelet_level is not None else 2,
-            top_n_freq=top_n_freq if top_n_freq is not None else 32,
-            spec_norm_mode=spec_norm_mode if spec_norm_mode is not None else "per-pcap",
-            spec_scale_mode=spec_scale_mode if spec_scale_mode is not None else "linear",
-            spectrogram_duration_sec=spectrogram_duration_sec if spectrogram_duration_sec is not None else 300,
-            live_label=live_label if live_label is not None else "live",
-            enable_flow_analysis=enable_flow_analysis if enable_flow_analysis is not None else True,
-            max_flows_tracked=max_flows_tracked if max_flows_tracked is not None else 32,
-            filter_enable=filter_enable if filter_enable is not None else False,
-            filter_type=filter_type if filter_type is not None else "butterworth",
-            filter_mode=filter_mode if filter_mode is not None else "lowpass",
-            filter_order=filter_order if filter_order is not None else 4,
-            filter_cutoff_low=filter_cutoff_low if filter_cutoff_low is not None else 0.0,
-            filter_cutoff_high=filter_cutoff_high if filter_cutoff_high is not None else 0.0,
-            filter_passband_ripple_db=filter_passband_ripple_db if filter_passband_ripple_db is not None else 1.0,
-            filter_stopband_atten_db=filter_stopband_atten_db if filter_stopband_atten_db is not None else 40.0,
+            update_interval=update_interval,
+            capture_rotation_sec=capture_rotation_sec,
+            bin_ms=bin_ms,
+            flow_pkt_limit=flow_pkt_limit,
+            stft_window=stft_window,
+            stft_overlap_ratio=stft_overlap_ratio,
+            wavelet=wavelet,
+            wavelet_level=wavelet_level,
+            top_n_freq=top_n_freq,
+            spec_norm_mode=spec_norm_mode,
+            spec_scale_mode=spec_scale_mode,
+            spectrogram_duration_sec=spectrogram_duration_sec,
+            live_label=live_label,
+            enable_flow_analysis=enable_flow_analysis,
+            max_flows_tracked=max_flows_tracked,
+            filter_enable=filter_enable,
+            filter_type=filter_type,
+            filter_mode=filter_mode,
+            filter_order=filter_order,
+            filter_cutoff_low=filter_cutoff_low,
+            filter_cutoff_high=filter_cutoff_high,
+            filter_passband_ripple_db=filter_passband_ripple_db,
+            filter_stopband_atten_db=filter_stopband_atten_db,
+            is_live=True,
         )
 
-    if cfg.spec_norm_mode not in ("per-pcap", "global"):
-        raise typer.BadParameter("spec_norm_mode must be 'per-pcap' or 'global'")
-    if cfg.spec_scale_mode not in ("linear", "log"):
-        raise typer.BadParameter("spec_scale_mode must be 'linear' or 'log'")
-    if cfg.filter_type not in ("butterworth", "chebyshev1", "chebyshev2", "bessel", "elliptic"):
-        raise typer.BadParameter("filter_type must be butterworth, chebyshev1, chebyshev2, bessel, or elliptic")
-    if cfg.filter_mode not in ("lowpass", "highpass", "bandpass", "bandstop"):
-        raise typer.BadParameter("filter_mode must be lowpass, highpass, bandpass, or bandstop")
+    _validate_config(cfg)
 
     available = _list_interfaces()
     if available and cfg.interface not in available:

@@ -4,45 +4,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
 import dpkt
-import socket
+from .utils import parse_ip_address, parse_transport_layer
 
 PacketTuple = Tuple[float, int, str, int, str, int, str]
 """Tuple of (timestamp_sec, length, src_ip, src_port, dst_ip, dst_port, protocol)."""
 
 
-def _inet_to_str(addr: bytes) -> str:
-    """Convert binary IP address to string representation.
 
-    Args:
-        addr: Binary IPv4 or IPv6 address.
-
-    Returns:
-        String representation of the IP address.
-    """
-    for family in (socket.AF_INET, socket.AF_INET6):
-        try:
-            return socket.inet_ntop(family, addr)
-        except (ValueError, OSError):
-            continue
-    return addr.hex()
-
-
-def _parse_transport(ip):
-    """Parse transport layer protocol and ports from IP packet.
-
-    Args:
-        ip: dpkt IP or IPv6 packet.
-
-    Returns:
-        Tuple of (protocol_name, source_port, dest_port).
-    """
-    proto = getattr(ip, 'p', None)
-    data = getattr(ip, 'data', None)
-    if proto == dpkt.ip.IP_PROTO_TCP and isinstance(data, dpkt.tcp.TCP):
-        return 'TCP', data.sport, data.dport
-    if proto == dpkt.ip.IP_PROTO_UDP and isinstance(data, dpkt.udp.UDP):
-        return 'UDP', data.sport, data.dport
-    return 'OTHER', 0, 0
 
 
 def iter_packets(pcap_path: Path, start_sec: float = 0, end_sec: float = 0) -> Iterable[PacketTuple]:
@@ -76,19 +44,13 @@ def iter_packets(pcap_path: Path, start_sec: float = 0, end_sec: float = 0) -> I
                 eth = dpkt.ethernet.Ethernet(buf)
                 net = eth.data
                 if isinstance(net, dpkt.ip.IP):
-                    src = _inet_to_str(net.src)
-                    dst = _inet_to_str(net.dst)
-                    proto_name, sport, dport = _parse_transport(net)
+                    src = parse_ip_address(net.src)
+                    dst = parse_ip_address(net.dst)
+                    proto_name, sport, dport = parse_transport_layer(net)
                 elif isinstance(net, dpkt.ip6.IP6):
-                    src = _inet_to_str(net.src)
-                    dst = _inet_to_str(net.dst)
-                    nxt = getattr(net, 'nxt', None)
-                    if nxt == dpkt.ip.IP_PROTO_TCP and isinstance(net.data, dpkt.tcp.TCP):
-                        proto_name, sport, dport = 'TCP', net.data.sport, net.data.dport
-                    elif nxt == dpkt.ip.IP_PROTO_UDP and isinstance(net.data, dpkt.udp.UDP):
-                        proto_name, sport, dport = 'UDP', net.data.sport, net.data.dport
-                    else:
-                        proto_name, sport, dport = 'OTHER', 0, 0
+                    src = parse_ip_address(net.src)
+                    dst = parse_ip_address(net.dst)
+                    proto_name, sport, dport = parse_transport_layer(net)
                 else:
                     continue
                 yield ts_sec, int(len(buf)), src, int(sport), dst, int(dport), proto_name

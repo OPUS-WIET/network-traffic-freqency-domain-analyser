@@ -1,0 +1,45 @@
+# Teams Frequency Analysis - Default Analyze Configuration
+# Version: 1.0
+version: "1.0"
+
+# Mode: analyze or live
+mode: "analyze"
+
+# Input directory containing pcap files
+input_dir: "./pcaps"
+
+# Output directory for results
+output_dir: "./results"
+
+# Time-bin width in milliseconds for aggregate time series
+bin_ms: 20
+
+# Packets per flow for LaFFT vectors
+flow_pkt_limit: 64
+
+# STFT window length in samples
+stft_window: 256
+
+# STFT overlap ratio (0.0 - 1.0)
+stft_overlap_ratio: 0.75
+
+# Wavelet family name for DWT features
+wavelet: "db1"
+
+# Wavelet decomposition level
+wavelet_level: 2
+
+# Number of FFT magnitude bins to export
+top_n_freq: 32
+
+# Spectrogram normalization: per-pcap or global
+spec_norm_mode: "per-pcap"
+
+# Spectrogram scale: linear or log
+spec_scale_mode: "linear"
+
+# Optional: Start processing at N seconds into capture
+start_sec: 0.0
+
+# Optional: Stop processing at N seconds (0 = end of capture)
+end_sec: 0.0
