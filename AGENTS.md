@@ -294,3 +294,33 @@ teams-freq analyze --load examples/analyze-default.yaml
 - Use docstrings for all public functions
 - Keep functions focused and small
 - Extract shared logic to utility modules (like `utils.py`)
+
+## Knowledge graph (graphify)
+
+A pre-built graphify knowledge graph lives at `graphify-out/graph.json` (528 nodes, 772 edges, 26 communities as of last build). An Obsidian vault mirrors it at `obsidian-vault/` (gitignored).
+
+**Always query the graph first** before reading source files when answering questions about:
+- codebase structure, architecture, or file relationships
+- "how does X work", "what calls Y", "where is Z defined", "trace the data flow through N"
+- god nodes, communities, surprising connections
+
+Use these instead of reading files:
+
+```bash
+graphify query "<question>"             # BFS traversal, broad context
+graphify query "<question>" --dfs       # trace a specific path
+graphify path "NodeA" "NodeB"           # shortest path between two concepts
+graphify explain "NodeName"             # plain-language explanation of a node
+```
+
+Only fall back to `read`/`grep` if the graph query is insufficient. If the graph is stale (file changes since last `graphify update`), rebuild first:
+
+```bash
+graphify update . && graphify export obsidian --dir ./obsidian-vault
+```
+
+To explicitly invoke the graphify skill in pi, use the slash command:
+
+```
+/graphify query "your question"
+```

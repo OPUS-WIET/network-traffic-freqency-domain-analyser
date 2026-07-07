@@ -8,3 +8,4 @@ teams_freq_project/__pycache__
 # Obsidian vault (regenerate with: graphify export obsidian --dir ./obsidian-vault)
 obsidian-vault/
 .obsidian/
+graphify-out/
