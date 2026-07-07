@@ -14,20 +14,20 @@ stft_overlap_ratio: 0.75
 wavelet: "sym5"
 wavelet_level: 4
 top_n_freq: 32
-
+end_sec: 558
 # Use global normalization to compare absolute energy levels
-spec_norm_mode: "global"
+spec_norm_mode: "per-pcap"
 
 # Use log scale to reveal weak signals alongside strong ones
-spec_scale_mode: "log"
+spec_scale_mode: "linear"
 
 # Frequency-domain bandpass filtering
 # Pass frequencies between 2 Hz and 8 Hz
 filter_enable: true
-filter_type: "butterworth"
-filter_mode: "bandpass"
+filter_type: "elliptic"
+filter_mode: "highpass"
 filter_order: 4
-filter_cutoff_low: 2.0
-filter_cutoff_high: 8.0
-filter_passband_ripple_db: 1.0
-filter_stopband_atten_db: 40.0
+filter_cutoff_low: 1.0
+#filter_cutoff_high: 8.0
+#filter_passband_ripple_db: 1.0
+#filter_stopband_atten_db: 40.0

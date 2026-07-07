@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 DEFAULT_LABELS = ["idle", "idle_clicking", "video", "audio", "audio_video"]
 DEFAULT_EXTENSIONS = {".pcap", ".pcapng", ".cap"}
@@ -72,3 +73,22 @@ class AnalysisConfig:
     filter_cutoff_high: float = 0.0
     filter_passband_ripple_db: float = 1.0
     filter_stopband_atten_db: float = 40.0
+
+
+@dataclass
+class AggConfig:
+    """Configuration for aggregate plot generation.
+
+    Attributes:
+        input_dir: Directory containing per-pcap figure subdirectories.
+        output_dir: Directory for aggregated HTML figures.
+        pcap_names: List of pcap stem names to aggregate.
+        plot_type: Plot type to aggregate ("spectrogram", "fft", "time_series", "all").
+        spec_scale_mode: Spectrogram scale mode ("linear" or "log").
+    """
+
+    input_dir: Path
+    output_dir: Path
+    pcap_names: list[str]
+    plot_type: str = "all"
+    spec_scale_mode: str = "linear"

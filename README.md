@@ -389,6 +389,53 @@ results/figures/live/
 
 **LRU Eviction**: When more than `--max-flows-tracked` flows are active, the oldest (least recently used) flow is removed from tracking.
 
+### Aggregate Mode
+You can also aggregate existing per-pcap plots into combined multi-subplot figures:
+
+```bash
+# Aggregate specific pcaps using CLI
+teams-freq aggregate \
+  --input-dir ./results/figures \
+  --pcap-names "audio,audio_video,teams-audio,google-meets-audio" \
+  --plot-type all \
+  --output-dir ./results/figures/aggregated
+
+# Or using a YAML config file
+teams-freq aggregate --load examples/aggregate-default.yaml
+```
+
+**Aggregated Output Structure:**
+```
+results/figures/aggregated/
+├── index.html
+├── spectrogram_packet_...html         # Packet count spectrograms
+├── spectrogram_byte_...html           # Byte count spectrograms
+├── fft_packet_...html                 # Packet count FFT
+├── fft_byte_...html                   # Byte count FFT
+├── time_series_packet_...html         # Packet count time series
+└── time_series_byte_...html          # Byte count time series
+```
+
+**Features:**
+- **Separate packet/byte plots**: Each plot type generates two variants (packet + byte)
+- **Shared colorbar**: Spectrograms use a consistent colorscale across all subplots
+- **2-column grid layout**: Subplots arranged in auto-sized grid
+- **Config file support**: Load aggregate settings from YAML
+
+**YAML Config Structure for aggregate mode:**
+```yaml
+version: "1.0"
+mode: "aggregate"
+input_dir: "./results/figures"
+pcap_names:
+  - audio
+  - audio_video
+  - teams-audio
+  - google-meets-audio
+plot_type: "all"
+output_dir: "./results/figures/aggregated"
+```
+
 List available interfaces:
 ```bash
 sudo-teams-freq live --help

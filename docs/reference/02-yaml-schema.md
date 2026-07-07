@@ -8,7 +8,7 @@ Every config file must start with:
 
 ```yaml
 version: "1.0"
-mode: "analyze"  # or "live"
+mode: "analyze"  # or "live", "aggregate"
 ```
 
 ## Common Options
@@ -88,12 +88,31 @@ filter_stopband_atten_db: 40.0
 
 | Key | Allowed Values |
 |-----|---------------|
-| `mode` | "analyze", "live" |
+| `mode` | "analyze", "live", "aggregate" |
 | `wavelet` | "db1", "db2", "sym2", "sym5", etc. (PyWavelets names) |
 | `spec_norm_mode` | "per-pcap", "global" |
 | `spec_scale_mode` | "linear", "log" |
 | `filter_type` | "butterworth", "chebyshev1", "chebyshev2", "bessel", "elliptic" |
 | `filter_mode` | "lowpass", "highpass", "bandpass", "bandstop" |
+| `plot_type` | "spectrogram", "fft", "time_series", "all" |
+
+## Aggregate Mode
+
+Required: `pcap_names`
+
+
+```yaml
+version: "1.0"
+mode: "aggregate"
+input_dir: "./results/figures"
+output_dir: "./results/figures/aggregated"
+pcap_names:
+  - audio
+  - audio_video
+  - teams-audio
+  - google-meets-audio
+plot_type: "all"  # spectrogram, fft, time_series, all
+```
 
 ---
 

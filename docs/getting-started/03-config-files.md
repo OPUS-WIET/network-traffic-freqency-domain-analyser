@@ -149,4 +149,4 @@ The `examples/` directory contains ready-to-use configs:
 
 ---
 
-**Next**: [Run Analysis](guides/01-run-analysis.md) - Detailed usage guide
+**Next**: [Run Analysis](../guides/01-run-analysis.md) - Detailed usage guide

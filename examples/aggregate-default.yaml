@@ -1,0 +1,11 @@
+version: "1.0"
+mode: "aggregate"
+input_dir: "./results/figures"
+pcap_names:
+  - audio
+  - audio_video
+  - teams-audio
+  - google-meets-audio
+plot_type: "all"
+spec_scale_mode: "linear"
+output_dir: "./results/figures/aggregated"

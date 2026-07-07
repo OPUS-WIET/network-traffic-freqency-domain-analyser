@@ -14,6 +14,7 @@ A ready-to-run Python toolkit for exploring network traffic pcaps with frequency
 - [Live Capture](guides/02-live-capture.md) - Real-time network monitoring
 - [Interpreting Results](guides/03-interpret-results.md) - Understanding output files
 - [Tuning Parameters](guides/04-tune-parameters.md) - Optimize for your captures
+- [Aggregate Plots](guides/05-aggregate-plots.md) - Combine plots from multiple pcaps
 
 ### Reference
 - [CLI Options](reference/01-cli-options.md) - Command-line arguments
@@ -34,6 +35,7 @@ A ready-to-run Python toolkit for exploring network traffic pcaps with frequency
 |------|-------|
 | Analyze pcap files | [Run Analysis](guides/01-run-analysis.md) |
 | Monitor live traffic | [Live Capture](guides/02-live-capture.md) |
+| Aggregate plots | [Aggregate Plots](guides/05-aggregate-plots.md) |
 | Configure filtering | [Filter Design](reference/04-filter-design.md) |
 | Understand outputs | [Interpreting Results](guides/03-interpret-results.md) |
 | Tune parameters | [Tuning Guide](guides/04-tune-parameters.md) |

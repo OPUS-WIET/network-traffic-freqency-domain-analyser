@@ -7,8 +7,8 @@ import signal
 import sys
 import typer
 from rich import print
-from .config import AnalysisConfig
-from .pipeline import run_analysis, run_live_analysis
+from .config import AnalysisConfig, AggConfig
+from .pipeline import run_analysis, run_live_analysis, run_aggregate
 from . import yaml_loader
 
 app = typer.Typer(add_completion=False, help='Frequency-domain analysis for Teams pcaps')
@@ -63,12 +63,7 @@ def _load_config_from_yaml(load_path: Path, command_mode: str) -> AnalysisConfig
 
 
 def _merge_cli_args(cfg: AnalysisConfig, cli_args: dict):
-    """Merge CLI arguments into config, only overriding non-None values.
-
-    Args:
-        cfg: AnalysisConfig to modify.
-        cli_args: Dictionary of CLI argument values.
-    """
+    """Merge CLI arguments into config, only overriding non-None values."""
     for key, value in cli_args.items():
         if value is not None:
             setattr(cfg, key, value)
@@ -78,7 +73,6 @@ def _build_config_from_args(
     input_dir: Path = None,
     output_dir: Path = None,
     interface: str = None,
-    # Common options
     bin_ms: int = None,
     flow_pkt_limit: int = None,
     stft_window: int = None,
@@ -88,17 +82,14 @@ def _build_config_from_args(
     top_n_freq: int = None,
     spec_norm_mode: str = None,
     spec_scale_mode: str = None,
-    # Live-specific
     update_interval: int = None,
     capture_rotation_sec: int = None,
     live_label: str = None,
     spectrogram_duration_sec: int = None,
     enable_flow_analysis: bool = None,
     max_flows_tracked: int = None,
-    # Analyze-specific
     start_sec: float = None,
     end_sec: float = None,
-    # Filter options
     filter_enable: bool = None,
     filter_type: str = None,
     filter_mode: str = None,
@@ -109,17 +100,7 @@ def _build_config_from_args(
     filter_stopband_atten_db: float = None,
     is_live: bool = False,
 ) -> AnalysisConfig:
-    """Build AnalysisConfig from CLI arguments with defaults.
-
-    Args:
-        input_dir: Input directory for analyze mode.
-        output_dir: Output directory.
-        interface: Network interface for live mode.
-        is_live: Whether building for live mode.
-
-    Returns:
-        AnalysisConfig with all values set.
-    """
+    """Build AnalysisConfig from CLI arguments with defaults."""
     if is_live:
         return AnalysisConfig(
             input_dir=Path('/tmp'),
@@ -176,14 +157,7 @@ def _build_config_from_args(
 
 
 def _validate_config(cfg: AnalysisConfig):
-    """Validate configuration parameters.
-
-    Args:
-        cfg: AnalysisConfig to validate.
-
-    Raises:
-        typer.BadParameter: If validation fails.
-    """
+    """Validate configuration parameters."""
     if cfg.spec_norm_mode not in ("per-pcap", "global"):
         raise typer.BadParameter("spec_norm_mode must be 'per-pcap' or 'global'")
     if cfg.spec_scale_mode not in ("linear", "log"):
@@ -192,6 +166,19 @@ def _validate_config(cfg: AnalysisConfig):
         raise typer.BadParameter("filter_type must be butterworth, chebyshev1, chebyshev2, bessel, or elliptic")
     if cfg.filter_mode not in ("lowpass", "highpass", "bandpass", "bandstop"):
         raise typer.BadParameter("filter_mode must be lowpass, highpass, bandpass, or bandstop")
+
+
+def _parse_name_list(names_str: str) -> list[str]:
+    """Split a comma or space-separated string of names into a list.
+
+    Args:
+        names_str: Comma or space-separated string of names.
+
+    Returns:
+        List of individual names.
+    """
+    parts = names_str.replace(',', ' ').split()
+    return [p.strip() for p in parts if p.strip()]
 
 
 @app.command()
@@ -308,11 +295,6 @@ def analyze(
         )
 
     _validate_config(cfg)
-
-    summary = run_analysis(cfg)
-    print('[bold green]Analysis complete[/bold green]')
-    print(json.dumps(summary, indent=2))
-
     summary = run_analysis(cfg)
     print('[bold green]Analysis complete[/bold green]')
     print(json.dumps(summary, indent=2))
@@ -474,5 +456,71 @@ def live(
     print(json.dumps(summary, indent=2))
 
 
-if __name__ == '__main__':
+@app.command()
+def aggregate(
+    input_dir: Path = typer.Option(None, exists=True, file_okay=False, dir_okay=True, help='Directory containing per-pcap figure subdirectories (figures/)'),
+    output_dir: Path = typer.Option(None, help='Directory for aggregated HTML figures'),
+    load: Path = typer.Option(None, exists=True, file_okay=True, dir_okay=False, help='Load configuration from YAML file'),
+    pcap_names: str = typer.Option(None, help='Comma-separated pcap stem names to aggregate (quote the whole value)'),
+    plot_type: str = typer.Option(None, help='Plot type: spectrogram, fft, time_series, or all'),
+    spec_scale_mode: str = typer.Option(None, help='Spectrogram scale: linear or log (dB)'),
+):
+    """Aggregate existing plots into combined multi-subplot figures.
+
+    Takes a list of pcap names and combines plots of the same type into
+    single figures with subplots on a shared scale.
+
+    Args:
+        input_dir: Directory containing per-pcap figure subdirectories.
+        output_dir: Directory for aggregated figures.
+        load: Load configuration from YAML file.
+        pcap_names: Comma or space-separated list of pcap stem names to aggregate.
+        plot_type: Plot type to aggregate ("spectrogram", "fft", "time_series", "all").
+        spec_scale_mode: Spectrogram scale ("linear" or "log" for dB).
+    """
+    if load:
+        config_dict = yaml_loader.load_config(load)
+        cfg = yaml_loader.config_to_agg_config(config_dict)
+        if input_dir:
+            cfg.input_dir = input_dir
+        if output_dir:
+            cfg.output_dir = output_dir
+        if pcap_names:
+            cfg.pcap_names = _parse_name_list(pcap_names)
+        if plot_type:
+            cfg.plot_type = plot_type
+        if spec_scale_mode:
+            cfg.spec_scale_mode = spec_scale_mode
+    else:
+        if input_dir is None:
+            raise typer.BadParameter("input_dir is required. Use --input-dir or --load config.yaml")
+        if pcap_names is None:
+            raise typer.BadParameter("pcap_names is required. Use --pcap-names audio video ...")
+        if plot_type is None:
+            plot_type = "all"
+        if spec_scale_mode is None:
+            spec_scale_mode = "linear"
+        cfg = AggConfig(
+            input_dir=input_dir,
+            output_dir=output_dir if output_dir else Path('./results/figures/aggregated'),
+            pcap_names=_parse_name_list(pcap_names),
+            plot_type=plot_type,
+            spec_scale_mode=spec_scale_mode,
+        )
+
+    if not cfg.input_dir.exists():
+        raise typer.BadParameter(f"input_dir does not exist: {cfg.input_dir}")
+
+    if cfg.plot_type not in ('spectrogram', 'fft', 'time_series', 'all'):
+        raise typer.BadParameter("plot_type must be 'spectrogram', 'fft', 'time_series', or 'all'")
+
+    if cfg.spec_scale_mode not in ('linear', 'log'):
+        raise typer.BadParameter("spec_scale_mode must be 'linear' or 'log'")
+
+    summary = run_aggregate(cfg)
+    print('[bold green]Aggregation complete[/bold green]')
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
     app()

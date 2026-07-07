@@ -126,3 +126,56 @@ Same as analyze command (see above).
 ---
 
 **Next**: [YAML Schema](02-yaml-schema.md) - Config file format
+---
+
+## aggregate command
+
+```bash
+teams-freq aggregate [OPTIONS]
+```
+
+Combines plots from multiple pcap directories into a single multi-subplot figure.
+
+### Required Options
+
+| Option | Description |
+|--------|-------------|
+| `--input-dir PATH` | Directory containing per-pcap figure subdirectories (e.g., `figures/`) |
+| `--pcap-names TEXT` | Comma-separated list of pcap stem names (quote the whole value) |
+
+### Optional Options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--output-dir PATH` | `./results/figures/aggregated` | Output directory for aggregated plots |
+| `--plot-type TEXT` | all | Plot type to aggregate: `spectrogram`, `fft`, `time_series`, `all` |
+| `--load FILE` | - | Load configuration from YAML file |
+
+### Plot Types
+
+| Value | Generated files |
+|-------|-----------------|
+| `spectrogram` | `spectrogram_packet/*.html`, `spectrogram_byte/*.html` |
+| `fft` | `fft_packet/*.html`, `fft_byte/*.html` |
+| `time_series` | `time_series_packet/*.html`, `time_series_byte/*.html` |
+| `all` | All of the above |
+
+### Examples
+
+```bash
+# Aggregate all plot types
+teams-freq aggregate \
+  --input-dir ./results/figures \
+  --pcap-names "audio,audio_video,teams-audio" \
+  --plot-type all
+
+# Aggregate only spectrograms
+teams-freq aggregate \
+  --input-dir ./results/figures \
+  --pcap-names "audio,video,audio_video" \
+  --plot-type spectrogram
+
+# Load from config file
+teams-freq aggregate --load examples/aggregate-default.yaml
+```
+

@@ -11,10 +11,11 @@ from sklearn.manifold import TSNE
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
-from .config import AnalysisConfig, DEFAULT_EXTENSIONS
+from .config import AnalysisConfig, AggConfig, DEFAULT_EXTENSIONS
 from .pcap_reader import read_packets
 from .features import build_time_series, aggregate_fft_features, stft_spectrogram, wavelet_features, flow_lafft_features, summarize_series, apply_frequency_filter
 from .plots import plot_time_series, plot_fft_spectrum, plot_spectrogram, plot_similarity_heatmap, plot_feature_importance, plot_tsne
+from .plots import plot_aggregate_spectrogram, plot_aggregate_line_chart, plot_aggregate_fft
 from .live_capture import start_live_capture, FlowTracker, format_flow_name
 
 
@@ -955,3 +956,224 @@ def run_live_analysis(cfg: AnalysisConfig) -> dict:
     with open(cfg.output_dir / 'summary.json', 'w', encoding='utf-8') as fh:
         json.dump(summary, fh, indent=2)
     return summary
+
+def _generate_aggregate_index(output_dir: Path, plot_files: list[tuple[str, Path]]):
+    """Generate index page for aggregated plots."""
+    cards = []
+    for title, path in plot_files:
+        cards.append(f'''
+        <a href="{path.name}" class="card">
+            <h3>{title}</h3>
+            <p>View {title}</p>
+        </a>''')
+
+    html = f'''<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Aggregated Plots</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }}
+        header {{ background: #2c3e50; color: white; padding: 20px; margin: -20px -20px 20px -20px; }}
+        h1 {{ margin: 0; }}
+        section {{ background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }}
+        h2 {{ color: #2c3e50; margin-top: 0; }}
+        .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; }}
+        a.card {{ display: block; background: white; padding: 20px; border-radius: 8px; text-decoration: none; color: inherit; box-shadow: 0 2px 4px rgba(0,0,0,0.1); transition: transform 0.2s, box-shadow 0.2s; }}
+        a.card:hover {{ transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.15); }}
+        a.card h3 {{ margin: 0 0 10px 0; color: #3498db; }}
+        a.card p {{ margin: 0; color: #7f8c8d; }}
+    </style>
+</head>
+<body>
+    <header><h1>Aggregated Plots</h1></header>
+    <section>
+        <h2>Available Aggregations</h2>
+        <div class="grid">
+            {chr(10).join(cards)}
+        </div>
+    </section>
+</body>
+</html>'''
+    with open(output_dir / 'index.html', 'w', encoding='utf-8') as f:
+        f.write(html)
+
+
+def _load_time_series(tables_dir: Path, label: str) -> tuple[pd.DataFrame | None, Path | None]:
+    """Load time series DataFrame from tables directory.
+
+    Args:
+        tables_dir: Path to the tables/ directory (e.g. results/tables).
+        label: Pcap label.
+
+
+    Returns:
+        Tuple of (DataFrame or None, table_path or None).
+    """
+    csv_path = tables_dir / f'{label}_time_series.csv'
+    if csv_path.exists():
+        try:
+            df = pd.read_csv(csv_path)
+            return df, csv_path
+        except Exception:
+            return None, None
+    return None, None
+
+
+def _load_spectrum(tables_dir: Path, label: str, metric_col: str) -> tuple[pd.DataFrame | None, Path | None]:
+    """Load FFT spectrum DataFrame from tables directory.
+
+    Args:
+        tables_dir: Path to the tables/ directory.
+        label: Pcap label.
+        metric_col: Column name suffix (e.g. "packet_count", "byte_count").
+
+    Returns:
+        Tuple of (DataFrame or None, table_path or None).
+    """
+    csv_path = tables_dir / f'{label}_{metric_col}_spectrum.csv'
+    if csv_path.exists():
+        try:
+            df = pd.read_csv(csv_path)
+            return df, csv_path
+        except Exception:
+            return None, None
+    return None, None
+
+
+def _compute_spectrogram(
+    tables_dir: Path,
+    label: str,
+    metric: str,
+    stft_window: int,
+    stft_overlap_ratio: float,
+    bin_ms: int,
+    as_db: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Recompute spectrogram from time series CSV.
+
+    Args:
+        tables_dir: Path to the tables/ directory.
+        label: Pcap label.
+        metric: "packet" or "byte".
+        stft_window: STFT window size.
+        stft_overlap_ratio: STFT overlap ratio.
+        bin_ms: Bin width in milliseconds.
+        as_db: If True, return magnitude in decibels.
+
+    Returns:
+        Tuple of (freqs, times, z) or None.
+    """
+    csv_path = tables_dir / f'{label}_time_series.csv'
+    if not csv_path.exists():
+        return None
+    try:
+        df = pd.read_csv(csv_path)
+        col = f'{metric}_count'
+        if col not in df.columns:
+            return None
+        series = df[col].to_numpy(dtype=float)
+        sample_period = bin_ms / 1000.0
+        f, t, z = stft_spectrogram(series, sample_period, stft_window, stft_overlap_ratio, as_db=as_db)
+        return f.copy(), t.copy(), z.copy()
+    except Exception:
+        return None
+
+
+def run_aggregate(cfg: AggConfig) -> dict:
+    """Aggregate existing plots into combined figures."""
+    figures_dir = cfg.input_dir
+    output_dir = cfg.output_dir
+    tables_dir = figures_dir.parent / 'tables'
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    plot_files = []
+
+    pcap_names_set = list(cfg.pcap_names)
+    available_labels = [d.name for d in figures_dir.iterdir() if d.is_dir() and not d.name.startswith('.')]
+    missing = [n for n in pcap_names_set if n not in available_labels]
+    if missing:
+        print(f'[yellow]Warning: missing pcap directories: {missing}[/yellow]')
+    valid_labels = [n for n in pcap_names_set if n in available_labels]
+    if not valid_labels:
+        print('[red]No valid pcap directories found[/red]')
+        return {'aggregated': [], 'missing': missing, 'output_dir': str(output_dir)}
+
+    names_suffix = "_".join(valid_labels)
+    desc_prefix = f"Aggregated plots for: {', '.join(valid_labels)}"
+
+    plot_type = cfg.plot_type
+    use_linear = cfg.spec_scale_mode == "linear"
+    as_db = not use_linear
+
+    # --- Spectrogram aggregation ---
+    if plot_type in ('spectrogram', 'all'):
+        spectrograms_packet = []
+        spectrograms_byte = []
+        for label in valid_labels:
+            spec_packet = _compute_spectrogram(tables_dir, label, 'packet', 256, 0.75, 20, as_db=as_db)
+            if spec_packet is not None:
+                spectrograms_packet.append((label,) + spec_packet)
+            spec_byte = _compute_spectrogram(tables_dir, label, 'byte', 256, 0.75, 20, as_db=as_db)
+            if spec_byte is not None:
+                spectrograms_byte.append((label,) + spec_byte)
+
+        if spectrograms_packet:
+            out_path = output_dir / f'spectrogram_packet_{names_suffix}.html'
+            plot_aggregate_spectrogram(spectrograms_packet, out_path, desc_prefix, metric='packet', use_linear=use_linear)
+            plot_files.append(('Packet Spectrogram', out_path))
+
+        if spectrograms_byte:
+            out_path = output_dir / f'spectrogram_byte_{names_suffix}.html'
+            plot_aggregate_spectrogram(spectrograms_byte, out_path, desc_prefix, metric='byte', use_linear=use_linear)
+            plot_files.append(('Byte Spectrogram', out_path))
+
+    # --- FFT aggregation ---
+    if plot_type in ('fft', 'all'):
+        spectra_packet = []
+        spectra_byte = []
+        for label in valid_labels:
+            spec_df, _ = _load_spectrum(tables_dir, label, 'packet_count')
+            if spec_df is not None:
+                spectra_packet.append((label, spec_df))
+            spec_df, _ = _load_spectrum(tables_dir, label, 'byte_count')
+            if spec_df is not None:
+                spectra_byte.append((label, spec_df))
+
+        if spectra_packet:
+            out_path = output_dir / f'fft_packet_{names_suffix}.html'
+            plot_aggregate_fft(spectra_packet, out_path, desc_prefix, metric='packet')
+            plot_files.append(('Packet FFT', out_path))
+        if spectra_byte:
+            out_path = output_dir / f'fft_byte_{names_suffix}.html'
+            plot_aggregate_fft(spectra_byte, out_path, desc_prefix, metric='byte')
+            plot_files.append(('Byte FFT', out_path))
+
+    # --- Time series aggregation ---
+    if plot_type in ('time_series', 'all'):
+        ts_data = []
+        for label in valid_labels:
+            ts_df, _ = _load_time_series(tables_dir, label)
+            if ts_df is not None:
+                ts_data.append((label, ts_df))
+        ts_packet = ts_data
+        ts_byte = ts_data
+
+        if ts_packet:
+            out_path = output_dir / f'time_series_packet_{names_suffix}.html'
+            plot_aggregate_line_chart(ts_packet, out_path, desc_prefix, metric='packet')
+            plot_files.append(('Packet Time Series', out_path))
+        if ts_byte:
+            out_path = output_dir / f'time_series_byte_{names_suffix}.html'
+            plot_aggregate_line_chart(ts_byte, out_path, desc_prefix, metric='byte')
+            plot_files.append(('Byte Time Series', out_path))
+
+    _generate_aggregate_index(output_dir, plot_files)
+
+    print(f'[bold green]Aggregation complete[/bold green]: {len(plot_files)} files written')
+    return {
+        'aggregated': [f'{p[0]} ({p[1].name})' for p in plot_files],
+        'pcap_names': valid_labels,
+        'output_dir': str(output_dir),
+    }

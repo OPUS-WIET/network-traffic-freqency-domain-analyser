@@ -5,7 +5,7 @@ from typing import Any
 
 import yaml
 
-from .config import AnalysisConfig
+from .config import AnalysisConfig, AggConfig
 
 CONFIG_SCHEMA_VERSION = "1.0"
 
@@ -50,7 +50,17 @@ FILTER_OPTIONS = {
     "filter_stopband_atten_db": {"type": float, "default": 40.0},
 }
 
-ALL_OPTIONS = {**COMMON_OPTIONS, **ANALYZE_OPTIONS, **LIVE_OPTIONS, **FILTER_OPTIONS}
+AGGREGATE_OPTIONS = {
+    "input_dir": {"type": str, "default": "./results/figures"},
+    "output_dir": {"type": str, "default": "./results/figures/aggregated"},
+    "pcap_names": {"type": list, "default": []},
+    "plot_type": {"type": str, "default": "all"},
+    "spec_scale_mode": {"type": str, "default": "linear"},
+}
+
+AGGREGATE_REQUIRED = ["mode", "pcap_names"]
+
+ALL_OPTIONS = {**COMMON_OPTIONS, **ANALYZE_OPTIONS, **LIVE_OPTIONS, **FILTER_OPTIONS, **AGGREGATE_OPTIONS}
 
 ANALYZE_REQUIRED = ["mode", "input_dir"]
 LIVE_REQUIRED = ["mode"]
@@ -63,6 +73,10 @@ class ConfigValidationError(Exception):
 
 def _convert_value(key: str, value: Any) -> Any:
     """Convert YAML value to expected type."""
+    if key == "pcap_names":
+        if isinstance(value, list):
+            return [str(v) for v in value]
+        raise ConfigValidationError(f"Invalid value for '{key}': expected list, got {type(value).__name__}")
     expected_type = ALL_OPTIONS.get(key, {}).get("type")
     if expected_type is None:
         return value
@@ -77,44 +91,34 @@ def load_config(config_path: Path) -> dict:
 
     Args:
         config_path: Path to the YAML configuration file.
-
     Returns:
         Dictionary with validated configuration values.
-
     Raises:
         FileNotFoundError: If config file doesn't exist.
         ConfigValidationError: If config is invalid.
     """
     if not config_path.exists():
         raise FileNotFoundError(f"Configuration file not found: {config_path}")
-
     try:
         with open(config_path, "r") as f:
             data = yaml.safe_load(f) or {}
     except yaml.YAMLError as e:
         raise ConfigValidationError(f"Failed to parse YAML: {e}") from e
-
     if not isinstance(data, dict):
         raise ConfigValidationError("Configuration must be a YAML dictionary")
-
     version = data.get("version", "1.0")
     if version != CONFIG_SCHEMA_VERSION:
         raise ConfigValidationError(f"Unsupported config version: {version}. Expected {CONFIG_SCHEMA_VERSION}")
-
     mode = data.get("mode")
     if mode is None:
-        raise ConfigValidationError("Missing required field: 'mode' (must be 'analyze' or 'live')")
-
-    if mode not in ("analyze", "live"):
-        raise ConfigValidationError(f"Invalid mode: '{mode}'. Must be 'analyze' or 'live'")
-
+        raise ConfigValidationError("Missing required field: 'mode' (must be 'analyze', 'live', or 'aggregate')")
+    if mode not in ("analyze", "live", "aggregate"):
+        raise ConfigValidationError(f"Invalid mode: '{mode}'. Must be 'analyze', 'live', or 'aggregate'")
     validated = {}
-
-    required_fields = ANALYZE_REQUIRED if mode == "analyze" else LIVE_REQUIRED
+    required_fields = ANALYZE_REQUIRED if mode == "analyze" else (LIVE_REQUIRED if mode == "live" else AGGREGATE_REQUIRED)
     for field in required_fields:
         if field not in data:
             raise ConfigValidationError(f"Missing required field for {mode} mode: '{field}'")
-
     for key, spec in ALL_OPTIONS.items():
         if key in data:
             value = data[key]
@@ -126,9 +130,7 @@ def load_config(config_path: Path) -> dict:
             raise ConfigValidationError(f"Missing required field: '{key}'")
         else:
             validated[key] = spec["default"]
-
     validated["mode"] = mode
-
     return validated
 
 
@@ -195,3 +197,35 @@ def config_to_analysis_config(config_dict: dict, command_mode: str) -> AnalysisC
         kwargs[field] = config_dict.get(field, default)
 
     return AnalysisConfig(**kwargs)
+
+
+def config_to_agg_config(config_dict: dict) -> AggConfig:
+    """Convert validated config dict to AggConfig dataclass.
+
+    Args:
+        config_dict: Validated configuration dictionary.
+
+    Returns:
+        AggConfig instance.
+    """
+    mode = config_dict.get("mode")
+    if mode != "aggregate":
+        raise ConfigValidationError(
+            f"Config file is for '{mode}' mode. Use with 'teams-freq aggregate' command."
+        )
+    input_dir = config_dict.get("input_dir", "./results/figures")
+    if isinstance(input_dir, str):
+        input_dir = Path(input_dir)
+    output_dir = config_dict.get("output_dir", "./results/figures/aggregated")
+    if isinstance(output_dir, str):
+        output_dir = Path(output_dir)
+    pcap_names = config_dict.get("pcap_names", [])
+    plot_type = config_dict.get("plot_type", "all")
+    spec_scale_mode = config_dict.get("spec_scale_mode", "linear")
+    return AggConfig(
+        input_dir=input_dir,
+        output_dir=output_dir,
+        pcap_names=pcap_names,
+        plot_type=plot_type,
+        spec_scale_mode=spec_scale_mode,
+    )
