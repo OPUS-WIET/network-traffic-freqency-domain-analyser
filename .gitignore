@@ -4,3 +4,7 @@ pcaps
 __pycache__
 teams_freq_project/__pycache__
 *.egg-info
+
+# Obsidian vault (regenerate with: graphify export obsidian --dir ./obsidian-vault)
+obsidian-vault/
+.obsidian/
